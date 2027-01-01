@@ -96,7 +96,22 @@
     return '';
   }
 
-  function suppList() { return String(S.supps === undefined ? 'Creatine' : S.supps).split(',').map(function (t) { return t.trim(); }).filter(Boolean); }
+  // One group per line: "5:00 am = Creatine, Zinc 25 mg". A line with no "=" is an untimed list.
+  function suppList() {
+    var out = [];
+    String(S.supps === undefined ? 'Creatine' : S.supps).split(/[\n;]+/).forEach(function (line) {
+      var i = line.indexOf('='), group = i === -1 ? '' : line.slice(0, i).trim(), rest = i === -1 ? line : line.slice(i + 1);
+      rest.split(',').forEach(function (t) {
+        var name = t.trim();
+        if (name) out.push({ name: name, group: group, key: group ? group + ' | ' + name : name });
+      });
+    });
+    return out;
+  }
+  function suppNote(name, d) {
+    if (!/^creatine$/i.test(name)) return '';
+    return P.weekNumber(d, S.start) <= 1 ? '20 g a day this week: 5 g with each of your four meals' : '10 g';
+  }
   function doBackup(box) { S.lastBackup = today(); save(); copyText(JSON.stringify(S), box); }
   function flagsHtml(d) {
     return P.flags(S, d).map(function (f) { return '<div class="card flag ' + f.level + '">' + esc(f.text) + '</div>'; }).join('');
@@ -129,11 +144,16 @@
       '<div><label for="f-sh">Sleep hours</label><input id="f-sh" inputmode="numeric" value="' + (x.sleepH === undefined || x.sleepH === null ? '' : x.sleepH) + '"></div>' +
       '<div><label for="f-sm">Sleep minutes</label><input id="f-sm" inputmode="numeric" value="' + (x.sleepM === undefined || x.sleepM === null ? '' : x.sleepM) + '"></div></div></div>';
 
+    var supps = suppList();
+    function takeWith(time) {
+      var names = supps.filter(function (q) { return q.group && q.group.toLowerCase().indexOf(time.toLowerCase()) === 0; }).map(function (q) { return q.name; });
+      return names.length ? '<small style="display:block;color:var(--warn)">Take: ' + esc(names.join(', ')) + '</small>' : '';
+    }
     h += '<div class="card"><h2>Meals</h2>';
     P.MEALS[type].forEach(function (m) {
       var mm = P.macros(m.items), on = !!x.meals[m.id];
       h += '<div class="meal"><button type="button" class="tick' + (on ? ' on' : '') + '" data-meal="' + m.id + '" aria-pressed="' + on + '" aria-label="' + esc(m.name) + '">✓</button>' +
-        '<div><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' · ' + fmt(mm.p) + ' P · ' + fmt(mm.c) + ' C · ' + fmt(mm.f) + ' F · ' + fmt(mm.kcal, 0) + ' kcal</small></div></div>';
+        '<div><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' · ' + fmt(mm.p) + ' P · ' + fmt(mm.c) + ' C · ' + fmt(mm.f) + ' F · ' + fmt(mm.kcal, 0) + ' kcal</small>' + takeWith(m.time) + '</div></div>';
     });
     var pw = S.portions || {};
     if (pw.beef || pw.thigh || pw.rice) {
@@ -141,13 +161,15 @@
     }
     h += '</div>';
 
-    var supps = suppList();
     if (supps.length) {
       if (!x.supps) x.supps = {};
       h += '<div class="card"><h2>Supplements</h2>';
-      supps.forEach(function (n, i) {
-        var on = !!x.supps[n], note = /^creatine$/i.test(n) ? (P.weekNumber(d, S.start) <= 1 ? '20 g today, in four 5 g doses' : '10 g') : '';
-        h += '<div class="meal"><button type="button" class="tick' + (on ? ' on' : '') + '" data-supp="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(n) + '">✓</button><div><b>' + esc(n) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div></div>';
+      var lastGroup = null;
+      supps.forEach(function (q, i) {
+        var on = !!x.supps[q.key], note = suppNote(q.name, d);
+        if (q.group && q.group !== lastGroup) h += '<div class="grp">' + esc(q.group) + '</div>';
+        lastGroup = q.group;
+        h += '<div class="meal"><button type="button" class="tick' + (on ? ' on' : '') + '" data-supp="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(q.name) + '">✓</button><div><b>' + esc(q.name) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div></div>';
       });
       h += '</div>';
     }
@@ -171,7 +193,7 @@
     each('[data-type]', function (b) { b.onclick = function () { x.type = b.getAttribute('data-type'); save(); renderToday(); }; });
     each('[data-supp]', function (b) {
       b.onclick = function () {
-        var n = supps[+b.getAttribute('data-supp')]; x.supps[n] = !x.supps[n]; save();
+        var n = supps[+b.getAttribute('data-supp')].key; x.supps[n] = !x.supps[n]; save();
         b.className = 'tick' + (x.supps[n] ? ' on' : ''); b.setAttribute('aria-pressed', !!x.supps[n]);
       };
     });
@@ -520,9 +542,9 @@
       L.push('Tape (' + lc.date + '): waist ' + fmt(v.waist) + ', navel ' + fmt(v.navel) + ', shoulders ' + fmt(v.shoulders) + ', ratio ' + fmt(ra, 3) + ', tape body fat ' + fmt(bf) + '%');
     } else L.push('Tape: no check-in yet');
     var sup = suppList(), vacDays = 0;
-    if (sup.length) L.push('Supplements (days ticked of 7): ' + sup.map(function (n) {
-      var c = 0; for (var j = 0; j < 7; j++) { var e0 = S.days[P.addDays(d, -j)]; if (e0 && e0.supps && e0.supps[n]) c++; }
-      return n + ' ' + c;
+    if (sup.length) L.push('Supplements (days ticked of 7): ' + sup.map(function (q) {
+      var c = 0; for (var j = 0; j < 7; j++) { var e0 = S.days[P.addDays(d, -j)]; if (e0 && e0.supps && e0.supps[q.key]) c++; }
+      return q.name + (q.group ? ' [' + q.group + ']' : '') + ' ' + c;
     }).join(', '));
     for (var j2 = 0; j2 < 7; j2++) { var e1 = S.days[P.addDays(d, -j2)]; if (e1 && e1.type === 'vac') vacDays++; }
     if (vacDays) L.push('Vacation mode days this week: ' + vacDays + ' (maintenance calories, flags paused)');
@@ -621,7 +643,7 @@
     var vo = vacOn();
     h += '<div class="card"><h2>Vacation mode</h2><p class="dim">Sets maintenance calories and pauses the warning flags. When you switch it off after 5 or more days, lifts restart at 90%.</p>' +
       '<button type="button" class="' + (vo ? '' : 'ghost') + '" id="vac">' + (vo ? 'On since ' + esc(S.vacation.since) + ' · switch off' : 'Switch on') + '</button></div>';
-    h += '<div class="card"><label for="s-supps">Daily supplement ticks, separated by commas</label><input id="s-supps" value="' + esc(S.supps === undefined ? 'Creatine' : S.supps) + '"><p class="dim" style="margin:8px 0 0">Leave empty to hide the list on Today.</p></div>';
+    h += '<div class="card"><label for="s-supps">Daily supplements</label><textarea id="s-supps" style="font-size:15px;min-height:130px">' + esc(S.supps === undefined ? 'Creatine' : S.supps) + '</textarea><p class="dim" style="margin:8px 0 0">One time of day per line, like: 5:00 am = Creatine, Zinc 25 mg. A time that matches a meal also shows under that meal. Leave empty to hide the list.</p></div>';
     var e = S.equip;
     h += '<div class="card"><h2>Equipment</h2><p class="dim">Used for the loading guide under each lift.</p>' +
       '<div class="row"><div><label for="q-bar">Barbell (lb)</label><input id="q-bar" inputmode="decimal" value="' + (e.bar || '') + '"></div>' +
