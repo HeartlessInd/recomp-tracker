@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var P = window.Plan;
-  var KEY = 'recomp.v1';
+  var KEY = 'recomp.v1', VERSION = 9;
   var view = document.getElementById('view');
   var toastEl = document.getElementById('toast');
   var tab = 'today';
@@ -251,7 +251,8 @@
     ses.ex.forEach(function (ex, xi) {
       var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d);
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
-      h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
+      var rows = ex.sides ? n * 2 : n;
+      h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + (n === 1 ? ' set' : ' sets') + (ex.sides ? ' per side' : '') + (range ? ' × ' + range : '') + (P.holdFor(ex) && !ex.note ? ' · ' + P.holdFor(ex) + ' seconds each' : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
       var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0], kind = P.kindOf(ex), hold = P.holdFor(ex);
       if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' (' + other(unit === 'kg' ? Math.round(tgt.weight / P.KG * 2) / 2 * P.KG : tgt.weight, unit) + ') · ' + esc(tgt.why) + '</div>';
       if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit, kind) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
@@ -269,9 +270,10 @@
       var i, sv;
       if (kind === 'time') {
         h += '<div class="sets"><span></span><span>seconds held</span><span>timer</span>';
-        for (i = 0; i < n; i++) {
+        for (i = 0; i < rows; i++) {
           sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
-          h += '<span>' + (i + 1) + '</span><input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' seconds" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">' +
+          var lab = ex.sides ? (Math.floor(i / 2) + 1) + (i % 2 ? 'R' : 'L') : (i + 1);
+          h += '<span>' + lab + '</span><input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + lab + ' seconds" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">' +
             '<button type="button" class="ghost small hold" data-hold="' + xi + '" data-hs="' + i + '">Start ' + hold + ' s</button>';
         }
         h += '</div>';
@@ -746,7 +748,7 @@
 
   /* ---------- More ---------- */
   function renderMore() {
-    var h = '<h1>More</h1><div class="sub">Plan rules and backup.</div>';
+    var h = '<h1>More</h1><div class="sub">Plan rules and backup. App version ' + VERSION + '.</div>';
     h += '<div class="card"><h2>Plan</h2><table>' +
       '<tr><td>Calories</td><td>2,100 training · 1,950 rest</td></tr><tr><td>Protein</td><td>170 g or more</td></tr><tr><td>Fat</td><td>80 g or more</td></tr>' +
       '<tr><td>Carbs</td><td>137.5–175 g</td></tr><tr><td>Steps</td><td>10,000 floor · 12,000 target</td></tr><tr><td>Deloads</td><td>Weeks 6 and 12</td></tr></table></div>';

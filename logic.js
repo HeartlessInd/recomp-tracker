@@ -66,7 +66,7 @@
       { id: 'band_pulldown', name: 'Straight-arm band pulldown', sets: 3, lo: 15, hi: 15 },
       { id: 'preacher', name: 'Preacher curl', sets: 3, lo: 8, hi: 10, ramp: [25, 27.5, 30], step: 2.5 },
       { id: 'pull_apart', name: 'Band pull-apart or face pull', sets: 3, lo: 15, hi: 20 },
-      { id: 'pallof', name: 'Pallof hold', sets: 3, note: '20 to 30 seconds' }
+      { id: 'pallof', name: 'Pallof hold', sets: 2, sides: true }
     ] },
     thu: { name: 'Thursday: delts, upper chest', ex: [
       { id: 'ohp', name: 'Barbell overhead press', sets: 4, lo: 5, hi: 8, ramp: [65, 70, 75], step: 5 },
@@ -92,7 +92,7 @@
       { id: 'curl', name: 'Barbell or EZ-bar curl', sets: 2, lo: 10, hi: 12, step: 2.5 },
       { id: 'cg_pushup', name: 'Close-grip push-up or dip', sets: 2, note: 'as many as possible' },
       { id: 'lateral_drop', name: 'Lateral raise into band', sets: 3, lo: 15, hi: 20 },
-      { id: 'carry', name: 'Suitcase carry or side plank', sets: 3 }
+      { id: 'carry', name: 'Side plank or suitcase carry', sets: 2, sides: true }
     ] }
   };
 
@@ -117,7 +117,7 @@
     curl: { ez: 1, cue: 'Elbows stay at your sides. No swing.', film: 'From the side at elbow height, hips in frame to show any lean.' },
     pull_apart: { cue: 'Shoulders down. Squeeze 2 seconds.', film: 'From the front at chest height.' },
     rear_fly: { cue: 'Lead with the elbows. Squeeze 2 seconds.', film: 'From the front at chest height, both arms in frame.' },
-    pallof: { cue: 'Braced and square. Do not let the band turn you.', film: 'From the front at chest height.' },
+    pallof: { cue: 'Braced and square. Do not let the band turn you. Hold with the band on your left, then on your right.', film: 'From the front at chest height.' },
     ohp: { bar: 1, cue: 'Squeeze glutes, ribs down. Bar travels over mid-foot. 3 seconds down, 1 second pause at the bottom.', film: 'Phone upright, from the side at chest height, far enough back that your feet and the bar at lockout both fit.' },
     lateral_lean: { db: 1, cue: 'Lean away from a support. Deep stretch at the bottom, 2 seconds down.', film: 'From the front at chest height, working arm fully in frame.' },
     squat: { bar: 1, cue: 'Brace before you descend. 3 seconds down, knees tracking over toes. Moderate stance, depth to comfort.', film: 'Phone upright, from the side at hip height, feet and bar both in frame. A second clip from the front shows knee and hip tracking.' },
@@ -129,7 +129,7 @@
     tri_ext: { ez: 1, cue: 'Elbows point up. 3 seconds down into a deep stretch.', film: 'From the side at head height.' },
     cg_pushup: { cue: 'Elbows close to your sides.', film: 'Phone on the floor to your side, whole body in frame.' },
     lateral_drop: { db: 1, cue: 'Go straight from dumbbells to the band with no rest.', film: 'From the front at chest height, both arms in frame.' },
-    carry: { cue: 'Stand tall. No lean toward the weight.', film: 'From the front, whole body in frame.' }
+    carry: { cue: 'Side plank: elbow under shoulder, body in one straight line, hips high. To carry instead: hold the weight in one hand, stand tall with no lean, and walk laps of your space, turning as needed, until the timer ends. Do the left side, then the right.', film: 'Side plank: from the front at floor level, whole body in frame. Carry: from the front as you walk toward the phone.' }
   };
   var FILM_GENERAL = 'Prop the phone so it cannot move. Good light, no window behind you. Record one working set of 3 to 5 reps.';
 
