@@ -66,6 +66,12 @@
     var kg = lb / P.KG; return trim(snap ? Math.round(kg * 2) / 2 : kg);
   }
   function fromDisp(v, unit) { return unit === 'kg' ? v * P.KG : v; }
+  // "125 lb = 56.7 kg", written from whichever unit the lift is set to.
+  function convText(lb, unit) {
+    if (!lb) return '';
+    return unit === 'kg' ? trim(lb / P.KG) + ' kg = ' + (Math.round(lb * 10) / 10) + ' lb' : trim(lb) + ' lb = ' + (Math.round(lb / P.KG * 10) / 10) + ' kg';
+  }
+  function other(lb, unit) { return unit === 'kg' ? (Math.round(lb * 10) / 10) + ' lb' : (Math.round(lb / P.KG * 10) / 10) + ' kg'; }
   function loadText(target, base, sizes, unit, emptyWord) {
     var pl = P.platesFor(target, base, sizes);
     if (pl !== null) return pl.length ? pl.join(' + ') + ' ' + unit : emptyWord;
@@ -225,10 +231,11 @@
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
       var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0];
-      if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' · ' + esc(tgt.why) + '</div>';
+      if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' (' + other(unit === 'kg' ? Math.round(tgt.weight / P.KG * 2) / 2 * P.KG : tgt.weight, unit) + ') · ' + esc(tgt.why) + '</div>';
       if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
       var g = P.guideFor(ex), det = '', firstLb = sv0 && sv0.w ? sv0.w : (tgt ? tgt.weight : 0);
-      if (g.bar || g.ez || g.db) h += '<div class="plates" id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div>';
+      if (g.bar || g.ez || g.db) h += '<div class="plates"><div id="cv-' + xi + '">' + esc(convText(firstLb, unit)) + '</div><div id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div></div>';
+      else h += '<div class="dim" id="cv-' + xi + '" style="margin-bottom:6px">' + esc(convText(firstLb, unit)) + '</div>';
       if (g.bar && tgt) {
         var wu = P.warmups(tgt.weight);
         if (wu.length) det += '<p><b>Warm-up:</b> ' + wu.map(function (u) { return toDisp(u.w, unit, true) + ' ' + unit + ' × ' + u.r; }).join(', ') + '</p>';
@@ -279,8 +286,10 @@
     each('select[data-rir]', function (sel) { sel.addEventListener('change', collect); });
     each('input[data-k="w"][data-s="0"]', function (inp) {
       inp.addEventListener('input', function () {
-        var xi = +inp.getAttribute('data-x'), ex = ses.ex[xi], el = document.getElementById('pl-' + xi);
-        if (el) el.textContent = plateLine(ex, fromDisp(num(inp.value) || 0, unitOf(ex))) || 'Enter a weight in set 1 to see what to load.';
+        var xi = +inp.getAttribute('data-x'), ex = ses.ex[xi], el = document.getElementById('pl-' + xi), cv = document.getElementById('cv-' + xi);
+        var lbNow = fromDisp(num(inp.value) || 0, unitOf(ex));
+        if (cv) cv.textContent = convText(lbNow, unitOf(ex));
+        if (el) el.textContent = plateLine(ex, lbNow) || 'Enter a weight in set 1 to see what to load.';
       });
     });
     each('[data-unit]', function (b) {
