@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recomp Tracker</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Recomp">
+<meta name="theme-color" content="#121316">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<style>
+:root{--bg:#121316;--card:#1b1d22;--line:#2e3138;--ink:#efece5;--dim:#a39e92;--acc:#b8492f;--ok:#79c98f;--warn:#e0bb5c;--bad:#ee8573}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 84px)}
+h1{font-size:22px;margin:4px 0 2px;letter-spacing:.2px}
+h2{font-size:15px;margin:0 0 10px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.8px}
+p{margin:0 0 10px}
+.sub{color:var(--dim);font-size:14px;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:0 0 12px}
+.row{display:flex;gap:10px;align-items:center}
+.row>*{flex:1;min-width:0}
+label{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+input,select,textarea{width:100%;background:#0e0f12;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:12px 10px;font-size:17px;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-offset:0}
+textarea{min-height:110px;font-size:13px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:14px;background:var(--acc);color:#fff;width:100%}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+button.small{width:auto;padding:9px 12px;font-size:14px}
+button:active{opacity:.75}
+.meal{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.meal:first-of-type{border-top:0}
+.tick{flex:0 0 34px;height:34px;border-radius:9px;border:2px solid var(--line);background:transparent;padding:0;color:transparent;font-size:20px;line-height:1}
+.tick.on{background:var(--ok);border-color:var(--ok);color:#10240f}
+.meal b{display:block;font-weight:600}
+.meal small,.dim{color:var(--dim);font-size:13px}
+.bar{height:8px;background:#0e0f12;border-radius:6px;overflow:hidden;margin:4px 0 10px}
+.bar i{display:block;height:100%;background:var(--acc);border-radius:6px}
+.stat{display:flex;justify-content:space-between;font-size:14px}
+.stat b{font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.pill{display:inline-block;font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;background:#2a2d34;color:var(--ink);margin-left:6px;vertical-align:2px}
+.pill.acc{background:var(--acc);color:#fff}
+.ex{border-top:1px solid var(--line);padding:12px 0}
+.ex:first-of-type{border-top:0;padding-top:0}
+.ex h3{font-size:16px;margin:0 0 2px}
+.target{font-size:14px;color:var(--warn);margin:2px 0 8px}
+.sets{display:grid;grid-template-columns:26px 1fr 1fr;gap:8px;align-items:center}
+.sets span{color:var(--dim);font-size:14px;text-align:center}
+.sets input{padding:10px 8px;text-align:center}
+.big{font-size:30px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#0c0d10;border-top:1px solid var(--line);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px)}
+nav button{background:transparent;color:var(--dim);padding:10px 2px;font-size:13px;border-radius:8px}
+nav button.on{color:var(--ink);background:#20232a}
+#toast{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 78px);background:#2c3038;color:var(--ink);padding:12px 14px;border-radius:10px;text-align:center;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+ol{margin:0;padding-left:20px}ol li{margin-bottom:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:left;padding:6px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+th{color:var(--dim);font-weight:600;border-top:0}
+svg{display:block;width:100%;height:auto}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="view"><div class="card"><p>Loading. If this stays, the app script did not start.</p></div></main>
+<div id="toast" role="status"></div>
+<nav id="nav">
+  <button data-tab="today" type="button">Today</button>
+  <button data-tab="lift" type="button">Lift</button>
+  <button data-tab="week" type="button">Week</button>
+  <button data-tab="prep" type="button">Prep</button>
+  <button data-tab="more" type="button">More</button>
+</nav>
+<script src="logic.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

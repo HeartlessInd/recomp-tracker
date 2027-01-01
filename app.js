@@ -1,0 +1,379 @@
+/* Screens and storage. Plan rules live in logic.js. */
+(function () {
+  'use strict';
+  var P = window.Plan;
+  var KEY = 'recomp.v1';
+  var view = document.getElementById('view');
+  var toastEl = document.getElementById('toast');
+  var tab = 'today';
+  var liftDay = null;
+
+  function blank() { return { v: 1, start: P.PLAN.start, days: {}, lifts: {}, checks: {}, portions: {} }; }
+  var memoryOnly = false;
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (!raw) return blank();
+      var d = JSON.parse(raw), b = blank(), k;
+      for (k in b) if (d[k] === undefined) d[k] = b[k];
+      return d;
+    } catch (e) { memoryOnly = true; return blank(); }
+  }
+  var S = load();
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; }
+    catch (e) { memoryOnly = true; toast('Could not save on this phone. Use Backup in More.'); }
+  }
+
+  function today() { return P.iso(new Date()); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function fmt(n, d) { return n === null || n === undefined ? '–' : Number(n).toFixed(d === undefined ? 1 : d); }
+  function nice(s) { return P.parse(s).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }); }
+  var toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg; toastEl.className = 'on';
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { toastEl.className = ''; }, 2600);
+  }
+  function day(d) {
+    if (!S.days[d]) S.days[d] = { meals: {}, extra: [] };
+    if (!S.days[d].meals) S.days[d].meals = {};
+    if (!S.days[d].extra) S.days[d].extra = [];
+    return S.days[d];
+  }
+  function dayType(d) {
+    var x = S.days[d];
+    if (x && x.type) return x.type;
+    return P.isTrainingDay(d) ? 'train' : 'rest';
+  }
+  function phaseLine(d) {
+    var w = P.weekNumber(d, S.start);
+    if (w === 0) return 'Plan starts ' + nice(S.start);
+    var s = 'Week ' + w + ' of the cut';
+    if (w <= 3) s += ' · ramp-back';
+    if (P.isDeload(w)) s += ' · deload week';
+    return s;
+  }
+
+  /* ---------- Today ---------- */
+  function renderToday() {
+    var d = today(), x = day(d), type = dayType(d), tg = P.PLAN.targets[type];
+    var h = '<h1>' + esc(nice(d)) + '</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
+    if (memoryOnly) h += '<div class="card bad">This phone is not saving data. Add the app to your Home Screen and open it from there.</div>';
+
+    h += '<div class="card"><h2>Day type</h2><div class="row">' +
+      '<button type="button" class="' + (type === 'train' ? '' : 'ghost') + '" data-type="train">Training · 2,100</button>' +
+      '<button type="button" class="' + (type === 'rest' ? '' : 'ghost') + '" data-type="rest">Rest · 1,950</button></div></div>';
+
+    h += '<div class="card"><h2>Body</h2><div class="row">' +
+      '<div><label for="f-weight">Weight (lb)</label><input id="f-weight" inputmode="decimal" value="' + (x.weight || '') + '"></div>' +
+      '<div><label for="f-steps">Steps</label><input id="f-steps" inputmode="numeric" value="' + (x.steps || '') + '"></div></div>' +
+      '<div class="row" style="margin-top:10px">' +
+      '<div><label for="f-sh">Sleep hours</label><input id="f-sh" inputmode="numeric" value="' + (x.sleepH === undefined || x.sleepH === null ? '' : x.sleepH) + '"></div>' +
+      '<div><label for="f-sm">Sleep minutes</label><input id="f-sm" inputmode="numeric" value="' + (x.sleepM === undefined || x.sleepM === null ? '' : x.sleepM) + '"></div></div></div>';
+
+    h += '<div class="card"><h2>Meals</h2>';
+    P.MEALS[type].forEach(function (m) {
+      var mm = P.macros(m.items), on = !!x.meals[m.id];
+      h += '<div class="meal"><button type="button" class="tick' + (on ? ' on' : '') + '" data-meal="' + m.id + '" aria-pressed="' + on + '" aria-label="' + esc(m.name) + '">✓</button>' +
+        '<div><b>' + esc(m.name) + '</b><small>' + esc(m.time) + ' · ' + fmt(mm.p) + ' P · ' + fmt(mm.c) + ' C · ' + fmt(mm.f) + ' F · ' + fmt(mm.kcal, 0) + ' kcal</small></div></div>';
+    });
+    var pw = S.portions || {};
+    if (pw.beef || pw.thigh || pw.rice) {
+      h += '<p class="dim" style="margin-top:8px">Your cooked portions: beef ' + fmt(pw.beef, 0) + ' g · thigh ' + fmt(pw.thigh, 0) + ' g · rice ' + fmt(pw.rice, 0) + ' g</p>';
+    }
+    h += '</div>';
+
+    h += '<div class="card"><h2>Off plan</h2><div id="extras"></div>' +
+      '<label for="e-name">Food</label><input id="e-name" placeholder="What you ate">' +
+      '<div class="row" style="margin-top:8px"><div><label for="e-p">Protein g</label><input id="e-p" inputmode="decimal"></div>' +
+      '<div><label for="e-c">Carbs g</label><input id="e-c" inputmode="decimal"></div>' +
+      '<div><label for="e-f">Fat g</label><input id="e-f" inputmode="decimal"></div></div>' +
+      '<button type="button" class="ghost" id="e-add" style="margin-top:10px">Add item</button></div>';
+
+    h += '<div class="card"><h2>Totals</h2><div id="totals"></div></div>';
+    view.innerHTML = h;
+    drawExtras(); drawTotals();
+
+    bindInput('f-weight', function (v) { x.weight = num(v); });
+    bindInput('f-steps', function (v) { x.steps = num(v); });
+    bindInput('f-sh', function (v) { x.sleepH = num(v); });
+    bindInput('f-sm', function (v) { x.sleepM = num(v); });
+    each('[data-type]', function (b) { b.onclick = function () { x.type = b.getAttribute('data-type'); save(); renderToday(); }; });
+    each('[data-meal]', function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-meal'); x.meals[id] = !x.meals[id]; save();
+        b.className = 'tick' + (x.meals[id] ? ' on' : ''); b.setAttribute('aria-pressed', !!x.meals[id]); drawTotals();
+      };
+    });
+    document.getElementById('e-add').onclick = function () {
+      var name = document.getElementById('e-name').value.trim();
+      var p = num(document.getElementById('e-p').value) || 0, c = num(document.getElementById('e-c').value) || 0, f = num(document.getElementById('e-f').value) || 0;
+      if (!name && !p && !c && !f) { toast('Enter a food or its macros first'); return; }
+      x.extra.push({ name: name || 'Item', p: p, c: c, f: f }); save();
+      ['e-name', 'e-p', 'e-c', 'e-f'].forEach(function (i) { document.getElementById(i).value = ''; });
+      drawExtras(); drawTotals();
+    };
+
+    function drawExtras() {
+      var el = document.getElementById('extras'), s = '';
+      x.extra.forEach(function (e, i) {
+        s += '<div class="meal"><div><b>' + esc(e.name) + '</b><small>' + fmt(e.p) + ' P · ' + fmt(e.c) + ' C · ' + fmt(e.f) + ' F · ' + fmt(e.p * 4 + e.c * 4 + e.f * 9, 0) + ' kcal</small></div>' +
+          '<button type="button" class="ghost small" style="flex:0 0 auto" data-del="' + i + '">Remove</button></div>';
+      });
+      el.innerHTML = s;
+      each('[data-del]', function (b) { b.onclick = function () { x.extra.splice(+b.getAttribute('data-del'), 1); save(); drawExtras(); drawTotals(); }; });
+    }
+    function drawTotals() {
+      var t = P.dayTotals(type, x.meals, x.extra), s = '';
+      [['Calories', t.kcal, tg.kcal, 0, ''], ['Protein', t.p, tg.p, 1, ' g'], ['Carbs', t.c, tg.c, 1, ' g'], ['Fat', t.f, tg.f, 1, ' g']].forEach(function (r) {
+        var pct = Math.min(100, Math.round(r[1] / r[2] * 100));
+        s += '<div class="stat"><span>' + r[0] + '</span><b>' + fmt(r[1], r[3]) + ' / ' + r[2] + r[4] + '</b></div><div class="bar"><i style="width:' + pct + '%"></i></div>';
+      });
+      var st = x.steps || 0;
+      s += '<div class="stat"><span>Steps</span><b class="' + (st >= P.PLAN.stepsTarget ? 'ok' : st >= P.PLAN.stepsFloor ? 'warn' : '') + '">' + (st ? st.toLocaleString() : '–') + ' / 12,000</b></div>';
+      document.getElementById('totals').innerHTML = s;
+    }
+  }
+
+  /* ---------- Lift ---------- */
+  function renderLift() {
+    var d = today(), wk = P.weekNumber(d, S.start);
+    if (!liftDay) liftDay = P.SESSIONS[P.dayKey(d)] ? P.dayKey(d) : 'mon';
+    var ses = P.SESSIONS[liftDay];
+    var saved = S.lifts[d] && S.lifts[d].session === liftDay ? S.lifts[d] : null;
+    var h = '<h1>Lift</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
+    h += '<div class="card"><label for="ses">Session</label><select id="ses">';
+    Object.keys(P.SESSIONS).forEach(function (k) { h += '<option value="' + k + '"' + (k === liftDay ? ' selected' : '') + '>' + esc(P.SESSIONS[k].name) + '</option>'; });
+    h += '</select>';
+    if (P.isDeload(wk)) h += '<p class="warn" style="margin:10px 0 0">Deload week: half the sets, same weights.</p>';
+    if (wk >= 1 && wk <= 3) h += '<p class="dim" style="margin:10px 0 0">Warm up first, then every working set at the target weight. Stop about three reps short of failure.</p>';
+    h += '</div><div class="card">';
+    ses.ex.forEach(function (ex, xi) {
+      var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d);
+      var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
+      h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
+      if (tgt) h += '<div class="target">Load ' + tgt.weight + ' lb · ' + esc(tgt.why) + '</div>';
+      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + last.sets.map(function (s) { return (s.w ? s.w + '×' : '') + s.r; }).join(', ') + '</div>';
+      h += '<div class="sets"><span></span><span>lb</span><span>reps</span>';
+      for (var i = 0; i < n; i++) {
+        var sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
+        var w = sv && sv.w ? sv.w : (tgt ? tgt.weight : '');
+        h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
+          '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
+      }
+      h += '</div></div>';
+    });
+    h += '</div><button type="button" id="lift-save">Save session</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave reps empty for sets you skipped.</p>';
+    view.innerHTML = h;
+
+    document.getElementById('ses').onchange = function () { liftDay = this.value; renderLift(); };
+    function collect() {
+      var rec = { session: liftDay, ex: {} }, any = false;
+      each('input[data-x]', function (inp) {
+        var ex = ses.ex[+inp.getAttribute('data-x')], si = +inp.getAttribute('data-s'), k = inp.getAttribute('data-k');
+        if (!rec.ex[ex.id]) rec.ex[ex.id] = [];
+        if (!rec.ex[ex.id][si]) rec.ex[ex.id][si] = { w: 0, r: 0 };
+        rec.ex[ex.id][si][k] = num(inp.value) || 0;
+      });
+      Object.keys(rec.ex).forEach(function (id) { rec.ex[id].forEach(function (s) { if (s.r > 0) any = true; }); });
+      if (any) { S.lifts[d] = rec; save(); }
+      return any;
+    }
+    each('input[data-x]', function (inp) { inp.addEventListener('change', collect); });
+    document.getElementById('lift-save').onclick = function () { toast(collect() ? 'Session saved' : 'Enter reps for at least one set'); };
+  }
+
+  /* ---------- Week ---------- */
+  function lastCheck() {
+    var ks = Object.keys(S.checks).sort();
+    return ks.length ? { date: ks[ks.length - 1], v: S.checks[ks[ks.length - 1]] } : null;
+  }
+  function weekStats(end) {
+    var w = [], st = [], sl = [], meals = 0, mealSlots = 0, kcal = [], prot = [], sessions = 0, logged = 0;
+    for (var i = 6; i >= 0; i--) {
+      var d = P.addDays(end, -i), x = S.days[d];
+      if (S.lifts[d]) sessions++;
+      if (!x) continue;
+      var touched = false;
+      if (x.weight > 0) { w.push(x.weight); touched = true; }
+      if (x.steps > 0) { st.push(x.steps); touched = true; }
+      if (x.sleepH !== null && x.sleepH !== undefined) { sl.push(x.sleepH * 60 + (x.sleepM || 0)); touched = true; }
+      var type = dayType(d), t = P.dayTotals(type, x.meals, x.extra);
+      if (t.kcal > 0) {
+        touched = true; kcal.push(t.kcal); prot.push(t.p); mealSlots += 4;
+        P.MEALS[type].forEach(function (m) { if (x.meals[m.id]) meals++; });
+      }
+      if (touched) logged++;
+    }
+    return { w: w, weightAvg: P.mean(w), steps: P.mean(st), sleep: P.mean(sl), kcal: P.mean(kcal), prot: P.mean(prot), meals: meals, mealSlots: mealSlots, sessions: sessions, logged: logged };
+  }
+  function chart() {
+    var pts = [], end = today(), i;
+    for (i = 41; i >= 0; i--) { var d = P.addDays(end, -i), x = S.days[d]; if (x && x.weight > 0) pts.push({ i: 41 - i, w: +x.weight }); }
+    if (pts.length < 2) return '<p class="dim">The weight chart appears after two weigh-ins.</p>';
+    var lo = Math.min.apply(null, pts.map(function (p) { return p.w; })) - 1, hi = Math.max.apply(null, pts.map(function (p) { return p.w; })) + 1;
+    var W = 320, H = 130, X = function (v) { return 34 + v / 41 * (W - 42); }, Y = function (v) { return 8 + (hi - v) / (hi - lo) * (H - 28); };
+    var path = pts.map(function (p, k) { return (k ? 'L' : 'M') + X(p.i).toFixed(1) + ' ' + Y(p.w).toFixed(1); }).join(' ');
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weight over the last six weeks">';
+    [hi, (hi + lo) / 2, lo].forEach(function (v) {
+      s += '<line x1="34" x2="' + (W - 8) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#2e3138"/><text x="0" y="' + (Y(v) + 4) + '" fill="#a39e92" font-size="10">' + v.toFixed(1) + '</text>';
+    });
+    s += '<path d="' + path + '" fill="none" stroke="#b8492f" stroke-width="2"/>';
+    pts.forEach(function (p) { s += '<circle cx="' + X(p.i) + '" cy="' + Y(p.w) + '" r="2.4" fill="#efece5"/>'; });
+    s += '<text x="34" y="' + (H - 2) + '" fill="#a39e92" font-size="10">6 weeks ago</text><text x="' + (W - 8) + '" y="' + (H - 2) + '" fill="#a39e92" font-size="10" text-anchor="end">today</text></svg>';
+    return s;
+  }
+  function summaryText() {
+    var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), L = [];
+    L.push('RECOMP WEEKLY LOG, week ending ' + d + ' (' + phaseLine(d) + ')');
+    L.push('Weight: 7-day avg ' + fmt(st.weightAvg) + ' lb from ' + st.w.length + (st.w.length === 1 ? ' weigh-in' : ' weigh-ins') + '; readings ' + (st.w.join(', ') || 'none'));
+    L.push('Rate: ' + (r === null ? 'not enough data' : fmt(r, 2) + ' lb lost vs previous 7-day avg'));
+    L.push('Steps avg: ' + fmt(st.steps, 0) + ' | Sleep avg: ' + (st.sleep === null ? '–' : Math.floor(st.sleep / 60) + 'h ' + Math.round(st.sleep % 60) + 'm'));
+    L.push('Food: avg ' + fmt(st.kcal, 0) + ' kcal, ' + fmt(st.prot, 0) + ' g protein on logged days; plan meals eaten ' + st.meals + '/' + st.mealSlots + '; days logged ' + st.logged + '/7');
+    if (lc) {
+      var v = lc.v, ra = P.ratio(v.shoulders, v.waist), bf = P.navyBf(v.navel, v.neck || P.PLAN.neckIn, P.PLAN.heightIn);
+      L.push('Tape (' + lc.date + '): waist ' + fmt(v.waist) + ', navel ' + fmt(v.navel) + ', shoulders ' + fmt(v.shoulders) + ', ratio ' + fmt(ra, 3) + ', tape body fat ' + fmt(bf) + '%');
+    } else L.push('Tape: no check-in yet');
+    L.push('Sessions logged: ' + st.sessions);
+    for (var i = 6; i >= 0; i--) {
+      var dd = P.addDays(d, -i), lf = S.lifts[dd];
+      if (!lf) continue;
+      var parts = [];
+      P.SESSIONS[lf.session].ex.forEach(function (ex) {
+        var sets = (lf.ex[ex.id] || []).filter(function (s) { return s && s.r > 0; });
+        if (sets.length) parts.push(ex.name + ' ' + sets.map(function (s) { return (s.w ? s.w + 'x' : '') + s.r; }).join(', '));
+      });
+      L.push(dd + ' ' + lf.session.toUpperCase() + ': ' + parts.join('; '));
+    }
+    var off = [];
+    for (i = 6; i >= 0; i--) { var e = S.days[P.addDays(d, -i)]; if (e && e.extra) e.extra.forEach(function (it) { off.push(it.name); }); }
+    if (off.length) L.push('Off-plan items: ' + off.join(', '));
+    return L.join('\n');
+  }
+  function renderWeek() {
+    var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), cur = S.checks[d] || {};
+    var h = '<h1>Week</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
+    h += '<div class="card"><h2>Rate of loss</h2><div class="big">' + (r === null ? '–' : fmt(r, 2) + ' lb') + '</div><p class="dim">Target about 1.2 lb a week. ' + esc(P.verdict(r)) + '</p>' + chart() + '</div>';
+    h += '<div class="card"><h2>Last 7 days</h2><table><tr><th>Measure</th><th>Average</th><th>Target</th></tr>' +
+      '<tr><td>Weight</td><td>' + fmt(st.weightAvg) + ' lb</td><td>trend down</td></tr>' +
+      '<tr><td>Steps</td><td>' + fmt(st.steps, 0) + '</td><td>12,000</td></tr>' +
+      '<tr><td>Sleep</td><td>' + (st.sleep === null ? '–' : Math.floor(st.sleep / 60) + 'h ' + Math.round(st.sleep % 60) + 'm') + '</td><td>7h</td></tr>' +
+      '<tr><td>Calories</td><td>' + fmt(st.kcal, 0) + '</td><td>1,950–2,100</td></tr>' +
+      '<tr><td>Protein</td><td>' + fmt(st.prot, 0) + ' g</td><td>170 g</td></tr>' +
+      '<tr><td>Sessions</td><td>' + st.sessions + '</td><td>5 (3 minimum)</td></tr></table></div>';
+    h += '<div class="card"><h2>Tape check-in</h2><p class="dim">Same morning each week, before eating.</p>' +
+      '<div class="row"><div><label for="c-waist">Narrowest waist (in)</label><input id="c-waist" inputmode="decimal" value="' + (cur.waist || '') + '"></div>' +
+      '<div><label for="c-navel">Waist at navel (in)</label><input id="c-navel" inputmode="decimal" value="' + (cur.navel || '') + '"></div></div>' +
+      '<div class="row" style="margin-top:10px"><div><label for="c-sh">Shoulders (in)</label><input id="c-sh" inputmode="decimal" value="' + (cur.shoulders || '') + '"></div>' +
+      '<div><label for="c-neck">Neck (in)</label><input id="c-neck" inputmode="decimal" value="' + (cur.neck || (lc && lc.v.neck) || P.PLAN.neckIn) + '"></div></div>' +
+      '<button type="button" id="c-save" style="margin-top:12px">Save check-in</button><div id="c-out" style="margin-top:12px"></div></div>';
+    h += '<div class="card"><h2>Send to Claude</h2><p class="dim">Copies this week\'s numbers. Paste them into your project chat for a review.</p><button type="button" id="copy">Copy week for Claude</button><textarea id="sum" readonly aria-label="Weekly summary" style="margin-top:10px"></textarea></div>';
+    view.innerHTML = h;
+    document.getElementById('sum').value = summaryText();
+    drawCheck();
+    document.getElementById('c-save').onclick = function () {
+      var v = { waist: num(document.getElementById('c-waist').value), navel: num(document.getElementById('c-navel').value), shoulders: num(document.getElementById('c-sh').value), neck: num(document.getElementById('c-neck').value) };
+      if (!v.waist && !v.navel && !v.shoulders) { toast('Enter at least one measurement'); return; }
+      S.checks[d] = v; save(); toast('Check-in saved'); drawCheck(); document.getElementById('sum').value = summaryText();
+    };
+    document.getElementById('copy').onclick = function () { copyText(summaryText(), document.getElementById('sum')); };
+    function drawCheck() {
+      var c = lastCheck(), el = document.getElementById('c-out');
+      if (!c) { el.innerHTML = ''; return; }
+      var ra = P.ratio(c.v.shoulders, c.v.waist), bf = P.navyBf(c.v.navel, c.v.neck || P.PLAN.neckIn, P.PLAN.heightIn);
+      var need = c.v.shoulders ? c.v.shoulders / 1.618 : null;
+      el.innerHTML = '<div class="stat"><span>Shoulder to waist ratio</span><b>' + fmt(ra, 3) + ' / 1.618</b></div>' +
+        '<div class="stat"><span>Waist that hits 1.618 at these shoulders</span><b>' + fmt(need) + ' in</b></div>' +
+        '<div class="stat"><span>Tape body fat estimate</span><b>' + fmt(bf) + '%</b></div>' +
+        '<p class="dim" style="margin-top:6px">From ' + esc(c.date) + '. The tape estimate is a formula, not a measurement.</p>';
+    }
+  }
+
+  /* ---------- Prep ---------- */
+  function renderPrep() {
+    var pd = S.prepDays || 7, b = P.batch(pd), pw = S.portions || {};
+    var h = '<h1>Prep</h1><div class="sub">Weigh the cooked batch once, then divide.</div>';
+    h += '<div class="card"><label for="p-days">Days to cook for</label><input id="p-days" inputmode="numeric" value="' + pd + '">' +
+      '<table style="margin-top:10px"><tr><th>Batch</th><th>Raw</th><th>Portions</th></tr>' +
+      '<tr><td>Ground beef</td><td>' + b.beef.raw.toLocaleString() + ' g</td><td>' + b.beef.portions + '</td></tr>' +
+      '<tr><td>Chicken thigh</td><td>' + b.thigh.raw.toLocaleString() + ' g</td><td>' + b.thigh.portions + '</td></tr>' +
+      '<tr><td>Rice, dry</td><td>' + b.rice.raw.toLocaleString() + ' g</td><td>' + b.rice.portions + '</td></tr>' +
+      '<tr><td>Olive oil</td><td>' + b.oilTbsp + ' tbsp</td><td>at the table</td></tr></table></div>';
+    h += '<div class="card"><h2>Portion calculator</h2>';
+    [['beef', 'Cooked beef total, with juices (g)'], ['thigh', 'Cooked thigh total (g)'], ['rice', 'Cooked rice total (g)']].forEach(function (r) {
+      h += '<label for="t-' + r[0] + '" style="margin-top:8px">' + r[1] + '</label><input id="t-' + r[0] + '" inputmode="decimal" value="' + ((S.totals && S.totals[r[0]]) || '') + '">' +
+        '<div class="stat" style="margin-top:4px"><span>Each portion</span><b id="o-' + r[0] + '">' + (pw[r[0]] ? fmt(pw[r[0]], 0) + ' g' : '–') + '</b></div>';
+    });
+    h += '<p class="dim" style="margin-top:10px">Expect roughly 139 g beef, 218 g thigh and 156 g rice per portion. Chili: weigh the pot and divide by its dinner count. Same for BBQ.</p></div>';
+    h += '<div class="card"><h2>Cook order</h2><ol><li>Rice in the rice cooker.</li><li>Thighs: dry rub, 425°F for 20 to 25 minutes, at least 165°F inside.</li><li>Brown all the beef in one pot. Do not drain.</li><li>Weigh the beef and split: half taco, the rest between chili and BBQ.</li><li>Taco: chili powder, cumin, smoked paprika, garlic, onion, oregano, salt.</li><li>Chili: diced tomatoes, 2 tbsp tomato paste, onion, garlic, chili powder, cumin. Simmer 15 minutes.</li><li>BBQ: 3 tbsp tomato paste, 2 tbsp cider vinegar, smoked paprika, garlic, mustard powder.</li><li>Box it. Fridge for 4 days, freeze the rest.</li></ol></div>';
+    view.innerHTML = h;
+    bindInput('p-days', function (v) { var n = Math.round(num(v) || 0); if (n >= 1 && n <= 14) { S.prepDays = n; } }, function () { renderPrep(); });
+    ['beef', 'thigh', 'rice'].forEach(function (k) {
+      bindInput('t-' + k, function (v) {
+        if (!S.totals) S.totals = {}; if (!S.portions) S.portions = {};
+        var n = num(v); S.totals[k] = n;
+        S.portions[k] = n ? n / P.batch(S.prepDays || 7)[k].portions : null;
+        document.getElementById('o-' + k).textContent = S.portions[k] ? fmt(S.portions[k], 0) + ' g' : '–';
+      });
+    });
+  }
+
+  /* ---------- More ---------- */
+  function renderMore() {
+    var h = '<h1>More</h1><div class="sub">Plan rules and backup.</div>';
+    h += '<div class="card"><h2>Plan</h2><table>' +
+      '<tr><td>Calories</td><td>2,100 training · 1,950 rest</td></tr><tr><td>Protein</td><td>170 g or more</td></tr><tr><td>Fat</td><td>80 g or more</td></tr>' +
+      '<tr><td>Carbs</td><td>137.5–175 g</td></tr><tr><td>Steps</td><td>10,000 floor · 12,000 target</td></tr><tr><td>Deloads</td><td>Weeks 6 and 12</td></tr></table></div>';
+    h += '<div class="card"><h2>Rules</h2><ol><li>Losing more than 1.5 lb a week for two weeks after week 2: eat 2,100 every day.</li><li>Lifts dropping two sessions running: eat 2,100 every day.</li><li>Stalled more than 10 days: add steps before cutting food.</li><li>Minimum week: Monday, Tuesday and Thursday sessions.</li><li>After any break: first scheduled day back, at 90% of your last weights.</li></ol></div>';
+    h += '<div class="card"><label for="s-start">Plan start date</label><input id="s-start" type="date" value="' + esc(S.start) + '"></div>';
+    h += '<div class="card"><h2>Backup</h2><p class="dim">Your data lives only on this phone. Copy a backup now and then, and keep it in Notes.</p>' +
+      '<button type="button" id="b-copy">Copy backup</button>' +
+      '<label for="b-in" style="margin-top:12px">Restore: paste a backup here</label><textarea id="b-in"></textarea>' +
+      '<button type="button" class="ghost" id="b-restore" style="margin-top:8px">Restore from pasted backup</button></div>';
+    h += '<div class="card"><h2>Erase</h2><button type="button" class="ghost" id="erase">Erase all data on this phone</button><div id="erase2" style="display:none;margin-top:8px"><p class="bad">This cannot be undone.</p><button type="button" id="erase-yes">Yes, erase everything</button></div></div>';
+    view.innerHTML = h;
+    document.getElementById('s-start').onchange = function () { if (this.value) { S.start = this.value; save(); toast('Start date saved'); } };
+    document.getElementById('b-copy').onclick = function () { copyText(JSON.stringify(S), document.getElementById('b-in')); };
+    document.getElementById('b-restore').onclick = function () {
+      try {
+        var d = JSON.parse(document.getElementById('b-in').value);
+        if (!d || typeof d !== 'object' || !d.days || !d.lifts) throw new Error('bad');
+        var b = blank(), k; for (k in b) if (d[k] === undefined) d[k] = b[k];
+        S = d; save(); toast('Backup restored');
+      } catch (e) { toast('That is not a valid backup'); }
+    };
+    document.getElementById('erase').onclick = function () { document.getElementById('erase2').style.display = 'block'; };
+    document.getElementById('erase-yes').onclick = function () { S = blank(); save(); toast('Erased'); renderMore(); };
+  }
+
+  /* ---------- helpers ---------- */
+  function each(sel, fn) { Array.prototype.forEach.call(view.querySelectorAll(sel), fn); }
+  function bindInput(id, set, after) {
+    var el = document.getElementById(id);
+    el.addEventListener('input', function () { set(el.value); save(); });
+    if (after) el.addEventListener('change', after);
+  }
+  function copyText(text, fallback) {
+    function manual() {
+      if (fallback) { fallback.value = text; fallback.removeAttribute('readonly'); fallback.focus(); fallback.select(); try { fallback.setSelectionRange(0, text.length); } catch (e) {} }
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      toast(ok ? 'Copied' : 'Select the text in the box and copy it');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, manual);
+    } else manual();
+  }
+  var screens = { today: renderToday, lift: renderLift, week: renderWeek, prep: renderPrep, more: renderMore };
+  function show(t) {
+    tab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.className = b.getAttribute('data-tab') === t ? 'on' : ''; });
+    screens[t](); window.scrollTo(0, 0);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('#nav button'), function (b) { b.onclick = function () { show(b.getAttribute('data-tab')); }; });
+  show('today');
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').catch(function () {});
+  }
+})();
