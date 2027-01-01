@@ -8,7 +8,7 @@
   var tab = 'today';
   var liftDay = null;
 
-  function blank() { return { v: 1, start: P.PLAN.start, days: {}, lifts: {}, checks: {}, portions: {} }; }
+  function blank() { return { v: 1, start: P.PLAN.start, days: {}, lifts: {}, checks: {}, portions: {}, units: {}, equip: { bar: 45, barPlates: '45, 35, 25, 10, 5, 2.5', ez: null, dbHandle: null, dbPlates: '' } }; }
   var memoryOnly = false;
   function load() {
     try {
@@ -53,6 +53,38 @@
     if (w <= 3) s += ' · ramp-back';
     if (P.isDeload(w)) s += ' · deload week';
     return s;
+  }
+
+  function unitOf(ex) { return S.units[ex.id] || (P.guideFor(ex).db ? 'kg' : 'lb'); }
+  function trim(n) { return String(Math.round(n * 100) / 100); }
+  function toDisp(lb, unit, snap) {
+    if (!lb) return '';
+    if (unit !== 'kg') return trim(lb);
+    var kg = lb / P.KG; return trim(snap ? Math.round(kg * 2) / 2 : kg);
+  }
+  function fromDisp(v, unit) { return unit === 'kg' ? v * P.KG : v; }
+  function loadText(target, base, sizes, unit, emptyWord) {
+    var pl = P.platesFor(target, base, sizes);
+    if (pl !== null) return pl.length ? pl.join(' + ') + ' ' + unit : emptyWord;
+    if (target < base) return 'lighter than the ' + emptyWord.replace('nothing, ', '') + ' (' + base + ' ' + unit + ')';
+    var n = P.platesNear(target, base, sizes);
+    return 'cannot be made exactly. Closest under it: ' + (n.plates.length ? n.plates.join(' + ') + ' ' + unit : emptyWord) + ' = ' + n.total + ' ' + unit;
+  }
+  function plateLine(ex, lb) {
+    var g = P.guideFor(ex), e = S.equip, pl;
+    if (!lb) return '';
+    if (g.bar) {
+      return 'Each side of the ' + (e.bar || 45) + ' lb bar: ' + loadText(Math.round(lb * 100) / 100, e.bar || 45, P.parseList(e.barPlates), 'lb', 'nothing, empty bar');
+    }
+    if (g.ez) {
+      if (!e.ez) return 'Add your EZ-bar weight in More to see plates.';
+      return 'Each side of the ' + e.ez + ' lb EZ-bar: ' + loadText(Math.round(lb * 100) / 100, e.ez, P.parseList(e.barPlates), 'lb', 'nothing, empty bar');
+    }
+    if (g.db) {
+      if (!e.dbHandle || !P.parseList(e.dbPlates).length) return 'Add your dumbbell handle and plates in More to see what to load.';
+      return 'Each end of each dumbbell: ' + loadText(Math.round(lb / P.KG * 100) / 100, e.dbHandle, P.parseList(e.dbPlates), 'kg', 'nothing, bare handle');
+    }
+    return '';
   }
 
   function flagsHtml(d) {
@@ -160,21 +192,22 @@
       var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d);
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
-      if (tgt) h += '<div class="target">Load ' + tgt.weight + ' lb · ' + esc(tgt.why) + '</div>';
-      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + last.sets.map(function (s) { return (s.w ? s.w + '×' : '') + s.r; }).join(', ') + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
-      var g = P.guideFor(ex), det = '';
+      var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0];
+      if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' · ' + esc(tgt.why) + '</div>';
+      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
+      var g = P.guideFor(ex), det = '', firstLb = sv0 && sv0.w ? sv0.w : (tgt ? tgt.weight : 0);
+      if (g.bar || g.ez || g.db) h += '<div class="plates" id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div>';
       if (g.bar && tgt) {
-        var wu = P.warmups(tgt.weight), pl = P.plates(tgt.weight);
-        if (wu.length) det += '<p><b>Warm-up:</b> ' + wu.map(function (u) { return u.w + ' × ' + u.r; }).join(', ') + '</p>';
-        det += '<p><b>Each side of the bar:</b> ' + (pl === null ? 'cannot be loaded evenly' : pl.length ? pl.join(' + ') : 'empty bar') + '</p>';
+        var wu = P.warmups(tgt.weight);
+        if (wu.length) det += '<p><b>Warm-up:</b> ' + wu.map(function (u) { return toDisp(u.w, unit, true) + ' ' + unit + ' × ' + u.r; }).join(', ') + '</p>';
       }
       if (g.cue) det += '<p><b>Cues:</b> ' + esc(g.cue) + '</p>';
       det += '<p><b>Rest:</b> ' + (P.restFor(ex) === 150 ? '2 to 3 minutes' : '60 to 90 seconds') + '</p>';
-      h += '<details><summary>Warm-up, plates and cues</summary>' + det + '</details>';
-      h += '<div class="sets"><span></span><span>lb</span><span>reps</span>';
+      h += '<details><summary>Warm-up and cues</summary>' + det + '</details>';
+      h += '<div class="sets"><span></span><button type="button" class="ghost small unit" data-unit="' + xi + '" aria-label="' + esc(ex.name) + ' unit, now ' + unit + '">' + unit + ' · change</button><span>reps</span>';
       for (var i = 0; i < n; i++) {
         var sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
-        var w = sv && sv.w ? sv.w : (tgt ? tgt.weight : '');
+        var w = sv && sv.w ? toDisp(sv.w, unit) : (tgt ? toDisp(tgt.weight, unit, true) : '');
         h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
           '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
       }
@@ -198,7 +231,8 @@
         var ex = ses.ex[+inp.getAttribute('data-x')], si = +inp.getAttribute('data-s'), k = inp.getAttribute('data-k');
         if (!rec.ex[ex.id]) rec.ex[ex.id] = [];
         if (!rec.ex[ex.id][si]) rec.ex[ex.id][si] = { w: 0, r: 0 };
-        rec.ex[ex.id][si][k] = num(inp.value) || 0;
+        var val = num(inp.value) || 0;
+        rec.ex[ex.id][si][k] = k === 'w' ? fromDisp(val, unitOf(ex)) : val;
       });
       Object.keys(rec.ex).forEach(function (id) { rec.ex[id].forEach(function (s) { if (s.r > 0) any = true; }); });
       if (any) { S.lifts[d] = rec; save(); }
@@ -211,18 +245,34 @@
       });
     });
     each('select[data-rir]', function (sel) { sel.addEventListener('change', collect); });
+    each('input[data-k="w"][data-s="0"]', function (inp) {
+      inp.addEventListener('input', function () {
+        var xi = +inp.getAttribute('data-x'), ex = ses.ex[xi], el = document.getElementById('pl-' + xi);
+        if (el) el.textContent = plateLine(ex, fromDisp(num(inp.value) || 0, unitOf(ex))) || 'Enter a weight in set 1 to see what to load.';
+      });
+    });
+    each('[data-unit]', function (b) {
+      b.onclick = function () {
+        var ex = ses.ex[+b.getAttribute('data-unit')], y = window.scrollY;
+        collect(); S.units[ex.id] = unitOf(ex) === 'kg' ? 'lb' : 'kg'; save(); renderLift(); window.scrollTo(0, y);
+      };
+    });
     document.getElementById('lift-save').onclick = function () { toast(collect() ? 'Session saved' : 'Enter reps for at least one set'); };
     document.getElementById('send-lift').onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay }); };
     each('[data-form]', function (b) { b.onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay, ex: ses.ex[+b.getAttribute('data-form')] }); }; });
   }
 
   /* ---------- Send to Claude ---------- */
-  function setsLine(sets) { return sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { return (x.w ? x.w + 'x' : '') + x.r; }).join(', '); }
+  function setsLine(sets, unit) {
+    var u = unit || 'lb', any = false;
+    var out = sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { if (x.w) any = true; return (x.w ? toDisp(x.w, u) + '×' : '') + x.r; }).join(', ');
+    return out + (any ? ' (' + u + ')' : '');
+  }
   function sessionLines(d) {
     var lf = S.lifts[d], out = [];
     if (!lf) return out;
     P.SESSIONS[lf.session].ex.forEach(function (ex) {
-      var line = setsLine(lf.ex[ex.id] || []);
+      var line = setsLine(lf.ex[ex.id] || [], unitOf(ex));
       if (line) out.push(ex.name + ': ' + line);
     });
     return out;
@@ -241,11 +291,11 @@
   }
   function formText(ex) {
     var d = today(), wk = P.weekNumber(d, S.start), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d), L = [];
-    var now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id]) : '';
+    var unit = unitOf(ex), now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id], unit) : '';
     L.push('FORM CHECK: ' + ex.name + ', ' + d + ' (' + phaseLine(d) + ')');
-    L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + tgt.weight + ' lb' : ''));
+    L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + toDisp(tgt.weight, unit, true) + ' ' + unit : ''));
     if (now) L.push('Today: ' + now);
-    if (last) L.push('Last time (' + last.date + '): ' + setsLine(last.sets));
+    if (last) L.push('Last time (' + last.date + '): ' + setsLine(last.sets, unit));
     return L.join('\n');
   }
   function loadVideo(file) {
@@ -406,7 +456,7 @@
       var parts = [];
       P.SESSIONS[lf.session].ex.forEach(function (ex) {
         var sets = (lf.ex[ex.id] || []).filter(function (s) { return s && s.r > 0; });
-        if (sets.length) parts.push(ex.name + ' ' + sets.map(function (s) { return (s.w ? s.w + 'x' : '') + s.r; }).join(', '));
+        if (sets.length) parts.push(ex.name + ' ' + setsLine(sets, unitOf(ex)));
       });
       L.push(dd + ' ' + lf.session.toUpperCase() + ': ' + parts.join('; '));
     }
@@ -490,6 +540,13 @@
       '<tr><td>Calories</td><td>2,100 training · 1,950 rest</td></tr><tr><td>Protein</td><td>170 g or more</td></tr><tr><td>Fat</td><td>80 g or more</td></tr>' +
       '<tr><td>Carbs</td><td>137.5–175 g</td></tr><tr><td>Steps</td><td>10,000 floor · 12,000 target</td></tr><tr><td>Deloads</td><td>Weeks 6 and 12</td></tr></table></div>';
     h += '<div class="card"><h2>Rules</h2><ol><li>Losing more than 1.5 lb a week for two weeks after week 2: eat 2,100 every day.</li><li>Lifts dropping two sessions running: eat 2,100 every day.</li><li>Stalled more than 10 days: add steps before cutting food.</li><li>Minimum week: Monday, Tuesday and Thursday sessions.</li><li>After any break: first scheduled day back, at 90% of your last weights.</li></ol></div>';
+    var e = S.equip;
+    h += '<div class="card"><h2>Equipment</h2><p class="dim">Used for the loading guide under each lift.</p>' +
+      '<div class="row"><div><label for="q-bar">Barbell (lb)</label><input id="q-bar" inputmode="decimal" value="' + (e.bar || '') + '"></div>' +
+      '<div><label for="q-ez">EZ-bar (lb)</label><input id="q-ez" inputmode="decimal" value="' + (e.ez || '') + '"></div></div>' +
+      '<label for="q-bp" style="margin-top:10px">Barbell plate sizes (lb)</label><input id="q-bp" value="' + esc(e.barPlates || '') + '">' +
+      '<div class="row" style="margin-top:10px"><div><label for="q-dh">Dumbbell handle (kg)</label><input id="q-dh" inputmode="decimal" value="' + (e.dbHandle || '') + '"></div></div>' +
+      '<label for="q-dp" style="margin-top:10px">Dumbbell plate sizes (kg), separated by commas</label><input id="q-dp" placeholder="2.5, 1.25, 0.5" value="' + esc(e.dbPlates || '') + '"></div>';
     h += '<div class="card"><label for="s-start">Plan start date</label><input id="s-start" type="date" value="' + esc(S.start) + '"></div>';
     h += '<div class="card"><h2>Backup</h2><p class="dim">Your data lives only on this phone. Copy a backup now and then, and keep it in Notes.</p>' +
       '<button type="button" id="b-copy">Copy backup</button>' +
@@ -497,6 +554,11 @@
       '<button type="button" class="ghost" id="b-restore" style="margin-top:8px">Restore from pasted backup</button></div>';
     h += '<div class="card"><h2>Erase</h2><button type="button" class="ghost" id="erase">Erase all data on this phone</button><div id="erase2" style="display:none;margin-top:8px"><p class="bad">This cannot be undone.</p><button type="button" id="erase-yes">Yes, erase everything</button></div></div>';
     view.innerHTML = h;
+    bindInput('q-bar', function (v) { S.equip.bar = num(v); });
+    bindInput('q-ez', function (v) { S.equip.ez = num(v); });
+    bindInput('q-bp', function (v) { S.equip.barPlates = v; });
+    bindInput('q-dh', function (v) { S.equip.dbHandle = num(v); });
+    bindInput('q-dp', function (v) { S.equip.dbPlates = v; });
     document.getElementById('s-start').onchange = function () { if (this.value) { S.start = this.value; save(); toast('Start date saved'); } };
     document.getElementById('b-copy').onclick = function () { copyText(JSON.stringify(S), document.getElementById('b-in')); };
     document.getElementById('b-restore').onclick = function () {

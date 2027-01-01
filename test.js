@@ -67,4 +67,12 @@ function L(w, r) { return { session: 'mon', ex: { incline_mon: [{ w: w, r: r }, 
 var drop = { start: '2027-01-04', days: {}, lifts: { '2027-01-25': L(135, 8), '2027-02-01': L(135, 7), '2027-02-08': L(135, 6) } };
 assert.ok(P.flags(drop, '2027-02-08').some(function (f) { return /Incline/.test(f.text); }));
 assert.equal(P.flags({ start: '2027-01-04', days: {}, lifts: {} }, '2027-01-05').length, 0);
+
+// generic plates: barbell in lb, dumbbell in kg
+assert.deepEqual(P.platesFor(125, 45, [45, 35, 25, 10, 5, 2.5]), [35, 5]);
+assert.deepEqual(P.platesFor(9.5, 2, [2.5, 1.25, 0.5]), [2.5, 1.25]);
+assert.deepEqual(P.platesNear(10, 2, [2.5, 1.25]), { plates: [2.5, 1.25], total: 9.5 });
+assert.equal(P.platesFor(10, 2, [2.5]), null); assert.equal(P.platesFor(1, 2, [2.5]), null);
+assert.deepEqual(P.parseList('2.5, 1.25 0.5'), [2.5, 1.25, 0.5]); assert.deepEqual(P.parseList(''), []);
+assert.ok(P.guideFor(P.SESSIONS.mon.ex[5]).db && P.guideFor(P.SESSIONS.tue.ex[3]).ez);
 console.log('all checks passed');

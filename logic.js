@@ -101,7 +101,7 @@
     dip: { cue: 'Slight forward lean. Lower until the upper arm is about level, then press. Stop short of any shoulder pain.', film: 'From the side at hip height, far enough back to see shoulders and knees.' },
     deficit_pushup: { cue: 'Body rigid from head to heels. 3 seconds down, 1 second pause in the stretch.', film: 'Phone on the floor to your side, whole body in frame.' },
     band_fly: { cue: 'Slight bend in the elbow. Squeeze for 2 seconds at the peak.', film: 'From the front at chest height, working arm fully in frame.' },
-    lateral: { cue: 'Lead with the elbows to shoulder height. 3 seconds down. No swing.', film: 'From the front at chest height, far enough back that both arms fit at full width.' },
+    lateral: { db: 1, cue: 'Lead with the elbows to shoulder height. 3 seconds down. No swing.', film: 'From the front at chest height, far enough back that both arms fit at full width.' },
     band_lateral: { cue: 'Keep the band tight the whole way. Small, steady reps.', film: 'From the front at chest height, both arms in frame.' },
     serratus: { cue: 'Reach long and hold 1 second with the shoulder blade pushed forward.', film: 'From the side at shoulder height.' },
     vacuum: { cue: 'Full exhale, draw the navel in, hold.', film: 'No video needed.' },
@@ -110,22 +110,22 @@
     row_cs: { bar: 1, cue: 'Chest stays on the pad. Squeeze 1 second at the top, 2 seconds down.', film: 'From the side at bench height, bar and shoulders in frame.' },
     row_bent: { bar: 1, cue: 'Flat back, torso about 45 degrees. Pull to the lower ribs without jerking.', film: 'From the side at hip height, whole body and bar in frame.' },
     band_pulldown: { cue: 'Arms straight. Squeeze 2 seconds at the hips.', film: 'From the side, anchor point and hips in frame.' },
-    preacher: { cue: '3 seconds down to a full stretch. No bounce at the bottom.', film: 'From the side at elbow height.' },
-    curl: { cue: 'Elbows stay at your sides. No swing.', film: 'From the side at elbow height, hips in frame to show any lean.' },
+    preacher: { ez: 1, cue: '3 seconds down to a full stretch. No bounce at the bottom.', film: 'From the side at elbow height.' },
+    curl: { ez: 1, cue: 'Elbows stay at your sides. No swing.', film: 'From the side at elbow height, hips in frame to show any lean.' },
     pull_apart: { cue: 'Shoulders down. Squeeze 2 seconds.', film: 'From the front at chest height.' },
     rear_fly: { cue: 'Lead with the elbows. Squeeze 2 seconds.', film: 'From the front at chest height, both arms in frame.' },
     pallof: { cue: 'Braced and square. Do not let the band turn you.', film: 'From the front at chest height.' },
     ohp: { bar: 1, cue: 'Squeeze glutes, ribs down. Bar travels over mid-foot. 3 seconds down, 1 second pause at the bottom.', film: 'Phone upright, from the side at chest height, far enough back that your feet and the bar at lockout both fit.' },
-    lateral_lean: { cue: 'Lean away from a support. Deep stretch at the bottom, 2 seconds down.', film: 'From the front at chest height, working arm fully in frame.' },
+    lateral_lean: { db: 1, cue: 'Lean away from a support. Deep stretch at the bottom, 2 seconds down.', film: 'From the front at chest height, working arm fully in frame.' },
     squat: { bar: 1, cue: 'Brace before you descend. 3 seconds down, knees tracking over toes. Moderate stance, depth to comfort.', film: 'Phone upright, from the side at hip height, feet and bar both in frame. A second clip from the front shows knee and hip tracking.' },
     rdl: { bar: 1, cue: 'Hips back, soft knees, bar close to the legs, flat back. 3 seconds down to the stretch.', film: 'Phone upright, from the side at hip height, whole body and bar in frame.' },
     leg_ext: { cue: 'Squeeze 1 second at the top.', film: 'From the side at knee height.' },
     leg_curl: { cue: 'Squeeze 1 second at the top.', film: 'From the side at knee height.' },
     calf: { cue: '2 second stretch at the bottom, 1 second hold at the top.', film: 'From the side at ankle height.' },
     leg_raise: { cue: 'No swing. Curl the pelvis up at the top.', film: 'From the side, bar and feet in frame.' },
-    tri_ext: { cue: 'Elbows point up. 3 seconds down into a deep stretch.', film: 'From the side at head height.' },
+    tri_ext: { ez: 1, cue: 'Elbows point up. 3 seconds down into a deep stretch.', film: 'From the side at head height.' },
     cg_pushup: { cue: 'Elbows close to your sides.', film: 'Phone on the floor to your side, whole body in frame.' },
-    lateral_drop: { cue: 'Go straight from dumbbells to the band with no rest.', film: 'From the front at chest height, both arms in frame.' },
+    lateral_drop: { db: 1, cue: 'Go straight from dumbbells to the band with no rest.', film: 'From the front at chest height, both arms in frame.' },
     carry: { cue: 'Stand tall. No lean toward the weight.', film: 'From the front, whole body in frame.' }
   };
   var FILM_GENERAL = 'Prop the phone so it cannot move. Good light, no window behind you. Record one working set of 3 to 5 reps.';
@@ -149,6 +149,23 @@
     if (side < 0) return null;
     [45, 35, 25, 10, 5, 2.5].forEach(function (p) { while (side >= p - 1e-9) { out.push(p); side -= p; } });
     return side > 1e-6 ? null : out;
+  }
+  var KG = 2.20462;
+  // Plates for one side of a bar or one end of a dumbbell. total and base share a unit with sizes.
+  function platesFor(total, base, sizes) {
+    var side = (total - base) / 2, out = [];
+    if (!(base >= 0) || side < -1e-6) return null;
+    sizes.slice().sort(function (x, y) { return y - x; }).forEach(function (p) { while (p > 0 && side >= p - 1e-6) { out.push(p); side -= p; } });
+    return side > 0.011 ? null : out;
+  }
+  // Heaviest load at or under the target that the plates can make.
+  function platesNear(total, base, sizes) {
+    var side = Math.max(0, (total - base) / 2), out = [], sum = 0;
+    sizes.slice().sort(function (x, y) { return y - x; }).forEach(function (p) { while (p > 0 && side >= p - 1e-6) { out.push(p); side -= p; sum += p; } });
+    return { plates: out, total: Math.round((base + sum * 2) * 100) / 100 };
+  }
+  function parseList(str) {
+    return String(str || '').split(/[\s,]+/).map(parseFloat).filter(function (n) { return n > 0; });
   }
   function e1rm(sets) {
     var best = 0;
@@ -324,6 +341,7 @@
     iso: iso, parse: parse, addDays: addDays, daysBetween: daysBetween, dayKey: dayKey,
     isTrainingDay: isTrainingDay, weekNumber: weekNumber, isDeload: isDeload,
     macros: macros, dayTotals: dayTotals, lastEntry: lastEntry, targetFor: targetFor, setsFor: setsFor,
+    KG: KG, platesFor: platesFor, platesNear: platesNear, parseList: parseList,
     GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
     weekAvg: weekAvg, rate: rate, ratio: ratio, navyBf: navyBf, verdict: verdict, batch: batch, mean: mean
   };
