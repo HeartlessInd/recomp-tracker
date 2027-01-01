@@ -1,5 +1,5 @@
 /* Network first, cached copy when offline. */
-var CACHE = 'recomp-v7';
+var CACHE = 'recomp-v8';
 var FILES = ['./', 'index.html', 'logic.js', 'app.js', 'manifest.webmanifest', 'icon-180.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) { e.waitUntil(self.clients.claim()); });

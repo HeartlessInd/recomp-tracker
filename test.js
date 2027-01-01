@@ -82,4 +82,17 @@ fast.vacation = { on: true, since: '2027-02-01' }; assert.equal(P.flags(fast, '2
 fast.days['2027-02-01'].type = 'vac'; assert.equal(P.flags(fast, '2027-02-07').length, 0); delete fast.days['2027-02-01'].type;
 assert.equal(P.targetFor(inc, 4, hit, '2027-01-26', '2027-01-25').weight, 120);
 assert.equal(P.targetFor(inc, 4, hit, '2027-01-26', '2027-01-10').weight, 140);
+
+// logging kinds
+assert.equal(P.kindOf(P.SESSIONS.mon.ex[8]), 'time'); assert.equal(P.holdFor(P.SESSIONS.mon.ex[8]), 30);
+assert.equal(P.kindOf(P.SESSIONS.mon.ex[2]), 'reps'); assert.equal(P.kindOf(inc), 'load'); assert.equal(P.kindOf(P.SESSIONS.mon.ex[5]), 'load');
+// overall
+var ov = P.overall({ start: '2027-01-04', checks: { '2027-01-04': { waist: 32.5 }, '2027-02-01': { waist: 31.5 } },
+  days: wdays('2027-02-07', 35, function (j) { return 164 + j * 0.2; }),
+  lifts: { '2027-01-04': L(115, 8), '2027-02-01': L(135, 7) } }, '2027-02-07');
+assert.equal(ov.weighIns, 35); near(ov.first, 170.2, 0.01); near(ov.last, 164.6, 0.01); near(ov.perWeek, 5.6 / (34 / 7), 0.01);
+assert.equal(ov.sessions, 2); assert.equal(ov.lifts[0].first.w, 115); assert.equal(ov.lifts[0].last.w, 135); assert.equal(ov.checks.n, 2); assert.equal(ov.checks.first.waist, 32.5); assert.equal(ov.checks.last.waist, 31.5);
+var part = P.overall({ start: '2027-01-04', days: {}, lifts: {}, checks: { '2027-01-04': { waist: 32.5, shoulders: 48.5 }, '2027-01-11': { waist: 32 } } }, '2027-01-12');
+assert.equal(part.checks.last.shoulders, 48.5); assert.equal(part.checks.last.waist, 32);
+assert.equal(P.overall({ start: '2027-01-04', days: {}, lifts: {}, checks: {} }, '2027-01-05').weighIns, 0);
 console.log('all checks passed');

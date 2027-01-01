@@ -252,11 +252,12 @@
       var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d);
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
-      var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0];
+      var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0], kind = P.kindOf(ex), hold = P.holdFor(ex);
       if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' (' + other(unit === 'kg' ? Math.round(tgt.weight / P.KG * 2) / 2 * P.KG : tgt.weight, unit) + ') · ' + esc(tgt.why) + '</div>';
-      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
+      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit, kind) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
       var g = P.guideFor(ex), det = '', firstLb = sv0 && sv0.w ? sv0.w : (tgt ? tgt.weight : 0);
-      if (g.bar || g.ez || g.db) h += '<div class="plates"><div id="cv-' + xi + '">' + esc(convText(firstLb, unit)) + '</div><div id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div></div>';
+      if (kind !== 'load') { /* no weight to convert or load */ }
+      else if (g.bar || g.ez || g.db) h += '<div class="plates"><div id="cv-' + xi + '">' + esc(convText(firstLb, unit)) + '</div><div id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div></div>';
       else h += '<div class="dim" id="cv-' + xi + '" style="margin-bottom:6px">' + esc(convText(firstLb, unit)) + '</div>';
       if (g.bar && tgt) {
         var wu = P.warmups(tgt.weight);
@@ -264,15 +265,33 @@
       }
       if (g.cue) det += '<p><b>Cues:</b> ' + esc(g.cue) + '</p>';
       det += '<p><b>Rest:</b> ' + (P.restFor(ex) === 150 ? '2 to 3 minutes' : '60 to 90 seconds') + '</p>';
-      h += '<details><summary>Warm-up and cues</summary>' + det + '</details>';
-      h += '<div class="sets"><span></span><button type="button" class="ghost small unit" data-unit="' + xi + '" aria-label="' + esc(ex.name) + ' unit, now ' + unit + '">' + unit + ' · change</button><span>reps</span>';
-      for (var i = 0; i < n; i++) {
-        var sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
-        var w = sv && sv.w ? toDisp(sv.w, unit) : (tgt ? toDisp(tgt.weight, unit, true) : '');
-        h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
-          '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
+      h += '<details><summary>' + (kind === 'load' ? 'Warm-up and cues' : 'Cues') + '</summary>' + det + '</details>';
+      var i, sv;
+      if (kind === 'time') {
+        h += '<div class="sets"><span></span><span>seconds held</span><span>timer</span>';
+        for (i = 0; i < n; i++) {
+          sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
+          h += '<span>' + (i + 1) + '</span><input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' seconds" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">' +
+            '<button type="button" class="ghost small hold" data-hold="' + xi + '" data-hs="' + i + '">Start ' + hold + ' s</button>';
+        }
+        h += '</div>';
+      } else if (kind === 'reps') {
+        h += '<div class="sets two"><span></span><span>reps</span>';
+        for (i = 0; i < n; i++) {
+          sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
+          h += '<span>' + (i + 1) + '</span><input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
+        }
+        h += '</div>';
+      } else {
+        h += '<div class="sets"><span></span><button type="button" class="ghost small unit" data-unit="' + xi + '" aria-label="' + esc(ex.name) + ' unit, now ' + unit + '">' + unit + ' · change</button><span>reps</span>';
+        for (i = 0; i < n; i++) {
+          sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
+          var w = sv && sv.w ? toDisp(sv.w, unit) : (tgt ? toDisp(tgt.weight, unit, true) : '');
+          h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
+            '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
+        }
+        h += '</div>';
       }
-      h += '</div>';
       if (ex.step) {
         var sr = saved && saved.rir ? saved.rir[ex.id] : null;
         h += '<label for="rir-' + xi + '" style="margin-top:10px">Reps you had left on the last set</label><select id="rir-' + xi + '" data-rir="' + xi + '"><option value="">Not logged</option>';
@@ -281,7 +300,7 @@
       }
       h += '<button type="button" class="ghost small" style="margin-top:10px" data-form="' + xi + '">Form check</button></div>';
     });
-    h += '</div><button type="button" id="lift-save">Save session</button><button type="button" class="ghost" id="send-lift" style="margin-top:8px">Send session to Claude</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave reps empty for sets you skipped.</p>';
+    h += '</div><button type="button" id="lift-save">Save session</button><button type="button" class="ghost" id="send-lift" style="margin-top:8px">Send session to Claude</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave a set empty if you skipped it. Exercises with no weight only ask for reps or seconds.</p>';
     view.innerHTML = h;
 
     document.getElementById('ses').onchange = function () { liftDay = this.value; renderLift(); };
@@ -306,6 +325,16 @@
       });
     });
     each('select[data-rir]', function (sel) { sel.addEventListener('change', collect); });
+    each('[data-hold]', function (b) {
+      b.onclick = function () {
+        var ex = ses.ex[+b.getAttribute('data-hold')];
+        var inp = view.querySelector('input[data-x="' + b.getAttribute('data-hold') + '"][data-s="' + b.getAttribute('data-hs') + '"]');
+        startHold(P.holdFor(ex), function (held) {
+          if (held > 0 && inp) { inp.value = held; collect(); }
+          if (held >= P.holdFor(ex)) startRest(P.restFor(ex));
+        });
+      };
+    });
     each('input[data-k="w"][data-s="0"]', function (inp) {
       inp.addEventListener('input', function () {
         var xi = +inp.getAttribute('data-x'), ex = ses.ex[xi], el = document.getElementById('pl-' + xi), cv = document.getElementById('cv-' + xi);
@@ -326,8 +355,9 @@
   }
 
   /* ---------- Send to Claude ---------- */
-  function setsLine(sets, unit) {
+  function setsLine(sets, unit, kind) {
     var u = unit || 'lb', any = false;
+    if (kind === 'time') return sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { return x.r + 's'; }).join(', ');
     var out = sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { if (x.w) any = true; return (x.w ? toDisp(x.w, u) + '×' : '') + x.r; }).join(', ');
     return out + (any ? ' (' + u + ')' : '');
   }
@@ -335,7 +365,7 @@
     var lf = S.lifts[d], out = [];
     if (!lf) return out;
     P.SESSIONS[lf.session].ex.forEach(function (ex) {
-      var line = setsLine(lf.ex[ex.id] || [], unitOf(ex));
+      var line = setsLine(lf.ex[ex.id] || [], unitOf(ex), P.kindOf(ex));
       if (line) out.push(ex.name + ': ' + line);
     });
     return out;
@@ -354,11 +384,11 @@
   }
   function formText(ex) {
     var d = today(), wk = P.weekNumber(d, S.start), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d), L = [];
-    var unit = unitOf(ex), now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id], unit) : '';
+    var unit = unitOf(ex), now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id], unit, P.kindOf(ex)) : '';
     L.push('FORM CHECK: ' + ex.name + ', ' + d + ' (' + phaseLine(d) + ')');
-    L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + toDisp(tgt.weight, unit, true) + ' ' + unit : ''));
+    L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + toDisp(tgt.weight, unit, true) + ' ' + unit : '') + (P.holdFor(ex) ? ', ' + P.holdFor(ex) + ' s holds' : ''));
     if (now) L.push('Today: ' + now);
-    if (last) L.push('Last time (' + last.date + '): ' + setsLine(last.sets, unit));
+    if (last) L.push('Last time (' + last.date + '): ' + setsLine(last.sets, unit, P.kindOf(ex)));
     return L.join('\n');
   }
   function loadVideo(file) {
@@ -522,13 +552,16 @@
     if (!ks.length) return '<p class="dim">Your waist and ratio history appears here after the first check-in.</p>';
     ks.slice(-6).reverse().forEach(function (k) {
       var v = S.checks[k];
-      rows += '<tr><td>' + esc(k.slice(5)) + '</td><td>' + fmt(v.waist) + '</td><td>' + fmt(v.navel) + '</td><td>' + fmt(v.shoulders) + '</td><td>' + fmt(P.ratio(v.shoulders, v.waist), 3) + '</td></tr>';
+      rows += '<tr><td>' + esc(k.slice(5)) + '</td><td>' + fmt(v.waist) + '</td><td>' + fmt(P.ratio(v.shoulders, v.waist), 3) + '</td><td>' + fmt(v.bf) + '</td><td>' + fmt(v.ffm) + '</td></tr>';
     });
     var h = '';
     if (waist.length >= 2) h += '<p class="dim" style="margin-bottom:4px">Narrowest waist (in). Goal 30 to 30.5.</p>' + lineChart(waist, 'Narrowest waist over time', function (v) { return v.toFixed(1); });
     if (rat.length >= 2) h += '<p class="dim" style="margin:10px 0 4px">Shoulder to waist ratio. Goal 1.618.</p>' + lineChart(rat, 'Shoulder to waist ratio over time', function (v) { return v.toFixed(2); });
     if (waist.length < 2) h += '<p class="dim">Charts appear after two check-ins.</p>';
-    return h + '<table style="margin-top:10px"><tr><th>Date</th><th>Waist</th><th>Navel</th><th>Shldr</th><th>Ratio</th></tr>' + rows + '</table>';
+    var lean = [];
+    ks.forEach(function (k) { if (S.checks[k].ffm > 0) lean.push({ d: k, v: +S.checks[k].ffm }); });
+    if (lean.length >= 2) h += '<p class="dim" style="margin:10px 0 4px">Fat-free weight from your scale (lb).</p>' + lineChart(lean, 'Fat-free weight over time', function (v) { return v.toFixed(1); });
+    return h + '<table style="margin-top:10px"><tr><th>Date</th><th>Waist</th><th>Ratio</th><th>BF %</th><th>Lean lb</th></tr>' + rows + '</table>';
   }
   function summaryText() {
     var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), L = [];
@@ -539,7 +572,7 @@
     L.push('Food: avg ' + fmt(st.kcal, 0) + ' kcal, ' + fmt(st.prot, 0) + ' g protein on logged days; plan meals eaten ' + st.meals + '/' + st.mealSlots + '; days logged ' + st.logged + '/7');
     if (lc) {
       var v = lc.v, ra = P.ratio(v.shoulders, v.waist), bf = P.navyBf(v.navel, v.neck || P.PLAN.neckIn, P.PLAN.heightIn);
-      L.push('Tape (' + lc.date + '): waist ' + fmt(v.waist) + ', navel ' + fmt(v.navel) + ', shoulders ' + fmt(v.shoulders) + ', ratio ' + fmt(ra, 3) + ', tape body fat ' + fmt(bf) + '%');
+      L.push('Tape (' + lc.date + '): waist ' + fmt(v.waist) + ', navel ' + fmt(v.navel) + ', shoulders ' + fmt(v.shoulders) + ', ratio ' + fmt(ra, 3) + ', tape body fat ' + fmt(bf) + '%' + (v.bf ? ', scale body fat ' + fmt(v.bf) + '%' : '') + (v.ffm ? ', fat-free weight ' + fmt(v.ffm) + ' lb' : ''));
     } else L.push('Tape: no check-in yet');
     var sup = suppList(), vacDays = 0;
     if (sup.length) L.push('Supplements (days ticked of 7): ' + sup.map(function (q) {
@@ -555,7 +588,7 @@
       var parts = [];
       P.SESSIONS[lf.session].ex.forEach(function (ex) {
         var sets = (lf.ex[ex.id] || []).filter(function (s) { return s && s.r > 0; });
-        if (sets.length) parts.push(ex.name + ' ' + setsLine(sets, unitOf(ex)));
+        if (sets.length) parts.push(ex.name + ' ' + setsLine(sets, unitOf(ex), P.kindOf(ex)));
       });
       L.push(dd + ' ' + lf.session.toUpperCase() + ': ' + parts.join('; '));
     }
@@ -564,9 +597,82 @@
     if (off.length) L.push('Off-plan items: ' + off.join(', '));
     return L.join('\n');
   }
+  var weekView = 'week';
+  function delta(a, b, dp, unit) {
+    if (a === null || a === undefined || b === null || b === undefined || !(a > 0) || !(b > 0)) return '–';
+    var x = b - a; return (x > 0 ? '+' : '') + x.toFixed(dp) + (unit || '');
+  }
+  function overallText() {
+    var d = today(), o = P.overall(S, d), L = ['RECOMP OVERALL as of ' + d + ' (' + phaseLine(d) + ')'];
+    if (o.first !== null) L.push('Weight: ' + fmt(o.first) + ' lb (first week avg, from ' + o.firstDate + ') to ' + fmt(o.last) + ' lb (latest week avg), change ' + delta(o.first, o.last, 1, ' lb') + (o.perWeek !== null ? ', ' + fmt(o.perWeek, 2) + ' lb lost per week over ' + fmt(o.weeks, 1) + ' weeks' : '') + ', ' + o.weighIns + ' weigh-ins');
+    if (o.checks) {
+      var a = o.checks.first, b = o.checks.last;
+      L.push('Check-ins: ' + o.checks.n + ' (' + o.checks.firstDate + ' to ' + o.checks.lastDate + ')');
+      L.push('Waist ' + fmt(a.waist) + ' to ' + fmt(b.waist) + ' in | Ratio ' + fmt(P.ratio(a.shoulders, a.waist), 3) + ' to ' + fmt(P.ratio(b.shoulders, b.waist), 3) + ' | Scale body fat ' + fmt(a.bf) + ' to ' + fmt(b.bf) + '% | Fat-free weight ' + fmt(a.ffm) + ' to ' + fmt(b.ffm) + ' lb');
+    }
+    L.push('Sessions logged in total: ' + o.sessions);
+    o.lifts.forEach(function (x) {
+      var u = unitOf(x.ex);
+      L.push(x.ex.name + ': ' + toDisp(x.first.w, u) + '×' + x.first.r + ' to ' + toDisp(x.last.w, u) + '×' + x.last.r + ' ' + u + ' (' + x.n + (x.n === 1 ? ' session)' : ' sessions)'));
+    });
+    return L.join('\n');
+  }
+  function allTimeChart() {
+    var ks = Object.keys(S.days).filter(function (k) { return S.days[k].weight > 0; }).sort();
+    if (ks.length < 2) return '<p class="dim">The chart appears after two weigh-ins.</p>';
+    var span = P.daysBetween(ks[0], ks[ks.length - 1]) || 1, pts = ks.map(function (k) { return { x: P.daysBetween(ks[0], k) / span, w: +S.days[k].weight }; });
+    var lo = Math.min.apply(null, pts.map(function (p) { return p.w; })) - 1, hi = Math.max.apply(null, pts.map(function (p) { return p.w; })) + 1;
+    var W = 320, H = 140, X = function (v) { return 34 + v * (W - 42); }, Y = function (v) { return 8 + (hi - v) / (hi - lo) * (H - 28); };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Weight since the first weigh-in">';
+    [hi, (hi + lo) / 2, lo].forEach(function (v) { s += '<line x1="34" x2="' + (W - 8) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#2e3138"/><text x="0" y="' + (Y(v) + 4) + '" fill="#a39e92" font-size="10">' + v.toFixed(1) + '</text>'; });
+    pts.forEach(function (p) { s += '<circle cx="' + X(p.x).toFixed(1) + '" cy="' + Y(p.w).toFixed(1) + '" r="1.8" fill="#6f6b62"/>'; });
+    var avg = [];
+    ks.forEach(function (k) { var a = P.weekAvg(S.days, k); if (a.n >= 3) avg.push({ x: P.daysBetween(ks[0], k) / span, w: a.avg }); });
+    if (avg.length > 1) s += '<path d="' + avg.map(function (p, i) { return (i ? 'L' : 'M') + X(p.x).toFixed(1) + ' ' + Y(p.w).toFixed(1); }).join(' ') + '" fill="none" stroke="#b8492f" stroke-width="2.2"/>';
+    s += '<text x="34" y="' + (H - 2) + '" fill="#a39e92" font-size="10">' + ks[0].slice(5) + '</text><text x="' + (W - 8) + '" y="' + (H - 2) + '" fill="#a39e92" font-size="10" text-anchor="end">' + ks[ks.length - 1].slice(5) + '</text></svg>';
+    return s + '<p class="dim" style="margin-top:6px">Dots are daily readings. The line is the 7-day average.</p>';
+  }
+  function renderOverall(d) {
+    var o = P.overall(S, d), h = '';
+    h += '<div class="card"><h2>Weight since the start</h2>';
+    if (o.first === null) h += '<p class="dim">Nothing logged yet.</p>';
+    else h += '<div class="big">' + delta(o.first, o.last, 1, ' lb') + '</div><p class="dim">' + fmt(o.first) + ' lb to ' + fmt(o.last) + ' lb, first week average against the latest' + (o.perWeek !== null ? '. ' + fmt(o.perWeek, 2) + ' lb a week over ' + fmt(o.weeks, 1) + ' weeks' : '') + '.</p>' + allTimeChart();
+    h += '</div>';
+    h += '<div class="card"><h2>Body since the first check-in</h2>';
+    if (!o.checks) h += '<p class="dim">Appears after your first weekly check-in.</p>';
+    else {
+      var a = o.checks.first, b = o.checks.last, ra = P.ratio(a.shoulders, a.waist), rb = P.ratio(b.shoulders, b.waist);
+      h += '<table><tr><th>Measure</th><th>First</th><th>Latest</th><th>Change</th></tr>' +
+        '<tr><td>Waist (in)</td><td>' + fmt(a.waist) + '</td><td>' + fmt(b.waist) + '</td><td>' + delta(a.waist, b.waist, 1) + '</td></tr>' +
+        '<tr><td>Navel (in)</td><td>' + fmt(a.navel) + '</td><td>' + fmt(b.navel) + '</td><td>' + delta(a.navel, b.navel, 1) + '</td></tr>' +
+        '<tr><td>Shoulders (in)</td><td>' + fmt(a.shoulders) + '</td><td>' + fmt(b.shoulders) + '</td><td>' + delta(a.shoulders, b.shoulders, 1) + '</td></tr>' +
+        '<tr><td>Ratio</td><td>' + fmt(ra, 3) + '</td><td>' + fmt(rb, 3) + '</td><td>' + delta(ra, rb, 3) + '</td></tr>' +
+        '<tr><td>Scale body fat %</td><td>' + fmt(a.bf) + '</td><td>' + fmt(b.bf) + '</td><td>' + delta(a.bf, b.bf, 1) + '</td></tr>' +
+        '<tr><td>Fat-free weight (lb)</td><td>' + fmt(a.ffm) + '</td><td>' + fmt(b.ffm) + '</td><td>' + delta(a.ffm, b.ffm, 1) + '</td></tr></table>' +
+        '<p class="dim" style="margin-top:8px">' + esc(o.checks.firstDate) + ' to ' + esc(o.checks.lastDate) + ', ' + o.checks.n + ' check-ins. Goal: ratio 1.618 with a 30 to 30.5 inch waist.</p>';
+    }
+    h += '</div><div class="card"><h2>Lifts since the start</h2>';
+    if (!o.lifts.length) h += '<p class="dim">Appears after your first logged session.</p>';
+    else {
+      h += '<table><tr><th>Lift</th><th>First</th><th>Latest</th></tr>';
+      o.lifts.forEach(function (x) { var u = unitOf(x.ex); h += '<tr><td>' + esc(x.ex.name) + '</td><td>' + toDisp(x.first.w, u) + '×' + x.first.r + '</td><td>' + toDisp(x.last.w, u) + '×' + x.last.r + ' ' + u + '</td></tr>'; });
+      h += '</table><p class="dim" style="margin-top:8px">Best set of the first and latest session. ' + o.sessions + ' sessions logged in total.</p>';
+    }
+    h += '</div><div class="card"><h2>Tape trend</h2>' + tapeTrend() + '</div>';
+    h += '<div class="card"><h2>Send to Claude</h2><button type="button" id="copy-all">Copy overall for Claude</button><textarea id="sum-all" readonly aria-label="Overall summary" style="margin-top:10px"></textarea></div>';
+    return h;
+  }
   function renderWeek() {
     var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), cur = S.checks[d] || {};
-    var h = '<h1>Week</h1><div class="sub">' + esc(phaseLine(d)) + '</div>' + flagsHtml(d);
+    var h = '<h1>Progress</h1><div class="sub">' + esc(phaseLine(d)) + '</div>' + flagsHtml(d);
+    h += '<div class="row" style="margin-bottom:12px"><button type="button" class="' + (weekView === 'week' ? '' : 'ghost') + '" data-wv="week">This week</button><button type="button" class="' + (weekView === 'all' ? '' : 'ghost') + '" data-wv="all">Overall</button></div>';
+    if (weekView === 'all') {
+      view.innerHTML = h + renderOverall(d);
+      document.getElementById('sum-all').value = overallText();
+      document.getElementById('copy-all').onclick = function () { copyText(overallText(), document.getElementById('sum-all')); };
+      each('[data-wv]', function (b) { b.onclick = function () { weekView = b.getAttribute('data-wv'); renderWeek(); }; });
+      return;
+    }
     h += '<div class="card"><h2>Rate of loss</h2><div class="big">' + (r === null ? '–' : fmt(r, 2) + ' lb') + '</div><p class="dim">Target about 1.2 lb a week. ' + esc(P.verdict(r)) + '</p>' + chart() + '</div>';
     h += '<div class="card"><h2>Last 7 days</h2><table><tr><th>Measure</th><th>Average</th><th>Target</th></tr>' +
       '<tr><td>Weight</td><td>' + fmt(st.weightAvg) + ' lb</td><td>trend down</td></tr>' +
@@ -575,20 +681,23 @@
       '<tr><td>Calories</td><td>' + fmt(st.kcal, 0) + '</td><td>1,950–2,100</td></tr>' +
       '<tr><td>Protein</td><td>' + fmt(st.prot, 0) + ' g</td><td>170 g</td></tr>' +
       '<tr><td>Sessions</td><td>' + st.sessions + '</td><td>5 (3 minimum)</td></tr></table></div>';
-    h += '<div class="card"><h2>Tape check-in</h2><p class="dim">Same morning each week, before eating.</p>' +
+    h += '<div class="card"><h2>Weekly check-in</h2><p class="dim">Same morning each week, before eating.</p>' +
       '<div class="row"><div><label for="c-waist">Narrowest waist (in)</label><input id="c-waist" inputmode="decimal" value="' + (cur.waist || '') + '"></div>' +
       '<div><label for="c-navel">Waist at navel (in)</label><input id="c-navel" inputmode="decimal" value="' + (cur.navel || '') + '"></div></div>' +
       '<div class="row" style="margin-top:10px"><div><label for="c-sh">Shoulders (in)</label><input id="c-sh" inputmode="decimal" value="' + (cur.shoulders || '') + '"></div>' +
       '<div><label for="c-neck">Neck (in)</label><input id="c-neck" inputmode="decimal" value="' + (cur.neck || (lc && lc.v.neck) || P.PLAN.neckIn) + '"></div></div>' +
+      '<div class="row" style="margin-top:10px"><div><label for="c-bf">Scale body fat (%)</label><input id="c-bf" inputmode="decimal" value="' + (cur.bf || '') + '"></div>' +
+      '<div><label for="c-ffm">Fat-free weight (lb)</label><input id="c-ffm" inputmode="decimal" value="' + (cur.ffm || '') + '"></div></div>' +
+      '<p class="dim" style="margin:8px 0 0">The last two come from your scale\'s app. Treat them as a trend: water and creatine move them.</p>' +
       '<button type="button" id="c-save" style="margin-top:12px">Save check-in</button><div id="c-out" style="margin-top:12px"></div></div>';
-    h += '<div class="card"><h2>Tape trend</h2>' + tapeTrend() + '</div>';
     h += '<div class="card"><h2>Send to Claude</h2><p class="dim">Copies this week\'s numbers. Paste them into your project chat for a review.</p><button type="button" id="copy">Copy week for Claude</button><textarea id="sum" readonly aria-label="Weekly summary" style="margin-top:10px"></textarea></div>';
     view.innerHTML = h;
+    each('[data-wv]', function (b) { b.onclick = function () { weekView = b.getAttribute('data-wv'); renderWeek(); }; });
     document.getElementById('sum').value = summaryText();
     drawCheck();
     document.getElementById('c-save').onclick = function () {
-      var v = { waist: num(document.getElementById('c-waist').value), navel: num(document.getElementById('c-navel').value), shoulders: num(document.getElementById('c-sh').value), neck: num(document.getElementById('c-neck').value) };
-      if (!v.waist && !v.navel && !v.shoulders) { toast('Enter at least one measurement'); return; }
+      var v = { waist: num(document.getElementById('c-waist').value), navel: num(document.getElementById('c-navel').value), shoulders: num(document.getElementById('c-sh').value), neck: num(document.getElementById('c-neck').value), bf: num(document.getElementById('c-bf').value), ffm: num(document.getElementById('c-ffm').value) };
+      if (!v.waist && !v.navel && !v.shoulders && !v.bf && !v.ffm) { toast('Enter at least one measurement'); return; }
       S.checks[d] = v; save(); toast('Check-in saved'); drawCheck(); document.getElementById('sum').value = summaryText();
     };
     document.getElementById('copy').onclick = function () { copyText(summaryText(), document.getElementById('sum')); };
@@ -600,6 +709,8 @@
       el.innerHTML = '<div class="stat"><span>Shoulder to waist ratio</span><b>' + fmt(ra, 3) + ' / 1.618</b></div>' +
         '<div class="stat"><span>Waist that hits 1.618 at these shoulders</span><b>' + fmt(need) + ' in</b></div>' +
         '<div class="stat"><span>Tape body fat estimate</span><b>' + fmt(bf) + '%</b></div>' +
+        (c.v.bf ? '<div class="stat"><span>Scale body fat</span><b>' + fmt(c.v.bf) + '%</b></div>' : '') +
+        (c.v.ffm ? '<div class="stat"><span>Fat-free weight</span><b>' + fmt(c.v.ffm) + ' lb</b></div>' : '') +
         '<p class="dim" style="margin-top:6px">From ' + esc(c.date) + '. The tape estimate is a formula, not a measurement.</p>';
     }
   }
@@ -705,18 +816,51 @@
       navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, manual);
     } else manual();
   }
-  var restEl = document.getElementById('rest'), restEnd = 0, restTick = null;
+  var restEl = document.getElementById('rest'), restEnd = 0, restTick = null, holdState = null, audio = null;
+  function clock(left) { return Math.floor(left / 60) + ':' + (left % 60 < 10 ? '0' : '') + (left % 60); }
   function startRest(sec) {
-    restEnd = Date.now() + sec * 1000; clearInterval(restTick); drawRest(); restTick = setInterval(drawRest, 500);
+    holdState = null; restEnd = Date.now() + sec * 1000; clearInterval(restTick); drawRest(); restTick = setInterval(drawRest, 500);
   }
   function drawRest() {
     var left = Math.ceil((restEnd - Date.now()) / 1000);
     if (left < -90) { stopRest(); return; }
     restEl.className = left > 0 ? 'on' : 'on go';
-    restEl.textContent = left > 0 ? 'Rest ' + Math.floor(left / 60) + ':' + (left % 60 < 10 ? '0' : '') + (left % 60) + ' · tap to clear' : 'Go · next set';
+    restEl.textContent = left > 0 ? 'Rest ' + clock(left) + ' · tap to clear' : 'Go · next set';
   }
   function stopRest() { clearInterval(restTick); restTick = null; restEl.className = ''; }
-  restEl.onclick = stopRest;
+  // Beeps are scheduled at tap time so the phone allows them. They follow the ringer switch.
+  function beepAt(ctx, when, freq, len) {
+    var o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + len);
+  }
+  // A 3 second get-set count, then the hold. done(secondsHeld) runs at the end or when stopped early.
+  function startHold(sec, done) {
+    var lead = 3, t0 = Date.now();
+    clearInterval(restTick);
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) { audio = audio || new AC(); if (audio.resume) audio.resume(); var n0 = audio.currentTime; beepAt(audio, n0 + lead, 880, 0.15); beepAt(audio, n0 + lead + sec, 1320, 0.2); beepAt(audio, n0 + lead + sec + 0.3, 1320, 0.35); }
+    } catch (e) {}
+    holdState = { start: t0 + lead * 1000, end: t0 + (lead + sec) * 1000, sec: sec, done: done };
+    drawHold(); restTick = setInterval(drawHold, 200);
+  }
+  function drawHold() {
+    var h = holdState, now = Date.now();
+    if (!h) return;
+    if (now < h.start) { restEl.className = 'on'; restEl.textContent = 'Get set ' + Math.ceil((h.start - now) / 1000); return; }
+    if (now >= h.end) { holdState = null; clearInterval(restTick); restTick = null; restEl.className = ''; h.done(h.sec); return; }
+    restEl.className = 'on hold'; restEl.textContent = 'Hold ' + clock(Math.ceil((h.end - now) / 1000)) + ' · tap to stop';
+  }
+  restEl.onclick = function () {
+    var h = holdState;
+    if (h) {
+      holdState = null; stopRest();
+      try { if (audio && audio.suspend) { audio.suspend(); audio = null; } } catch (e) {}
+      h.done(Math.max(0, Math.floor((Date.now() - h.start) / 1000)));
+      return;
+    }
+    stopRest();
+  };
 
   var screens = { today: renderToday, lift: renderLift, week: renderWeek, prep: renderPrep, more: renderMore };
   function show(t) {

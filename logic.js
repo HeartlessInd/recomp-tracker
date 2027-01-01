@@ -133,6 +133,11 @@
   };
   var FILM_GENERAL = 'Prop the phone so it cannot move. Good light, no window behind you. Record one working set of 3 to 5 reps.';
 
+  // How an exercise is logged: 'load' (weight and reps), 'reps' (reps only), 'time' (seconds held).
+  var TIMED = { vacuum: 30, pallof: 30, carry: 30 };
+  var REPS_ONLY = ['dip', 'deficit_pushup', 'band_fly', 'band_lateral', 'serratus', 'pullup_wide', 'band_pulldown', 'pull_apart', 'pullup_neutral', 'rear_fly', 'leg_raise', 'cg_pushup'];
+  function kindOf(ex) { return TIMED[ex.id] ? 'time' : REPS_ONLY.indexOf(ex.id) !== -1 ? 'reps' : 'load'; }
+  function holdFor(ex) { return TIMED[ex.id] || 0; }
   function guideFor(ex) { return GUIDE[ex.id] || {}; }
   function restFor(ex) { return ex.ramp || guideFor(ex).bar ? 150 : 75; }
   function round5(w) { return Math.round(w / 5) * 5; }
@@ -300,6 +305,42 @@
 
   function setsFor(ex, week) { return isDeload(week) ? Math.max(1, Math.ceil(ex.sets / 2)) : ex.sets; }
 
+  function topSet(sets) {
+    var best = null;
+    sets.forEach(function (x) { if (x.r > 0 && (!best || x.w > best.w || (x.w === best.w && x.r > best.r))) best = x; });
+    return best;
+  }
+  // Everything since the plan began, for the overall screen.
+  function overall(S, date) {
+    var dks = Object.keys(S.days).filter(function (d) { return S.days[d].weight > 0 && d <= date; }).sort();
+    var o = { weighIns: dks.length, first: null, last: null, weeks: 0, perWeek: null, sessions: 0, lifts: [], checks: null };
+    if (dks.length) {
+      var f = [], l = [], d0 = dks[0], d1 = dks[dks.length - 1];
+      dks.forEach(function (d) { if (daysBetween(d0, d) < 7) f.push(+S.days[d].weight); if (daysBetween(d, d1) < 7) l.push(+S.days[d].weight); });
+      o.first = mean(f); o.last = mean(l); o.firstDate = d0; o.lastDate = d1;
+      o.weeks = daysBetween(d0, d1) / 7;
+      if (o.weeks >= 1) o.perWeek = (o.first - o.last) / o.weeks;
+    }
+    o.sessions = Object.keys(S.lifts).filter(function (d) { return d <= date; }).length;
+    var seen = {};
+    Object.keys(SESSIONS).forEach(function (k) {
+      SESSIONS[k].ex.forEach(function (ex) {
+        if (seen[ex.id] || kindOf(ex) !== 'load') return; seen[ex.id] = 1;
+        var h = history(S.lifts, ex.id, date);
+        if (h.length) o.lifts.push({ ex: ex, first: topSet(h[0].sets), last: topSet(h[h.length - 1].sets), n: h.length, firstDate: h[0].date, lastDate: h[h.length - 1].date });
+      });
+    });
+    var cks = Object.keys(S.checks).filter(function (d) { return d <= date; }).sort();
+    if (cks.length) {
+      // first and latest value of each measure, so a partial check-in does not blank the rest
+      var first = {}, last = {};
+      ['waist', 'navel', 'shoulders', 'bf', 'ffm'].forEach(function (f) {
+        cks.forEach(function (d) { var v = S.checks[d][f]; if (v > 0) { if (first[f] === undefined) first[f] = v; last[f] = v; } });
+      });
+      o.checks = { first: first, last: last, firstDate: cks[0], lastDate: cks[cks.length - 1], n: cks.length };
+    }
+    return o;
+  }
   function mean(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
 
   // Average of logged weights in the 7 days ending on `end` (inclusive).
@@ -349,6 +390,7 @@
     iso: iso, parse: parse, addDays: addDays, daysBetween: daysBetween, dayKey: dayKey,
     isTrainingDay: isTrainingDay, weekNumber: weekNumber, isDeload: isDeload,
     macros: macros, dayTotals: dayTotals, lastEntry: lastEntry, targetFor: targetFor, setsFor: setsFor,
+    kindOf: kindOf, holdFor: holdFor, overall: overall, topSet: topSet,
     KG: KG, platesFor: platesFor, platesNear: platesNear, parseList: parseList,
     GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
     weekAvg: weekAvg, rate: rate, ratio: ratio, navyBf: navyBf, verdict: verdict, batch: batch, mean: mean
