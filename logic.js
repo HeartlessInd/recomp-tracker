@@ -398,6 +398,17 @@
     return 'On pace.';
   }
 
+  // Cooked weight per raw weight. Starting guesses, replaced by the user's own numbers after a cook.
+  var YIELD = { beef: 0.72, thigh: 0.75, rice: 2.84 };
+  function portionTarget(kind, days, yieldFactor) {
+    var bt = batch(days)[kind];
+    return bt.raw * (yieldFactor || YIELD[kind]) / bt.portions;
+  }
+  // After filling every box to the target: what was left in the pot (positive) or missing (negative).
+  function calibrate(kind, days, target, leftover) {
+    var bt = batch(days)[kind], total = bt.portions * target + leftover;
+    return { total: total, portion: total / bt.portions, perBox: leftover / bt.portions, yieldFactor: total / bt.raw };
+  }
   function batch(days) {
     var out = {};
     ['beef', 'thigh', 'rice'].forEach(function (k) {
@@ -415,6 +426,7 @@
     kindOf: kindOf, holdFor: holdFor, splitHold: splitHold, exList: exList, exAll: exAll, overall: overall, topSet: topSet,
     KG: KG, platesFor: platesFor, platesNear: platesNear, parseList: parseList,
     GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
+    YIELD: YIELD, portionTarget: portionTarget, calibrate: calibrate,
     weekAvg: weekAvg, rate: rate, ratio: ratio, navyBf: navyBf, verdict: verdict, batch: batch, mean: mean
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

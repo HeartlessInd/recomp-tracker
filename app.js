@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var P = window.Plan;
-  var KEY = 'recomp.v1', VERSION = 10;
+  var KEY = 'recomp.v1', VERSION = 11;
   var view = document.getElementById('view');
   var toastEl = document.getElementById('toast');
   var tab = 'today';
@@ -747,29 +747,61 @@
   /* ---------- Prep ---------- */
   function renderPrep() {
     var pd = S.prepDays || 7, b = P.batch(pd), pw = S.portions || {};
-    var h = '<h1>Prep</h1><div class="sub">Weigh the cooked batch once, then divide.</div>';
+    var h = '<h1>Prep</h1><div class="sub">Cook in bulk, portion box by box.</div>';
     h += '<div class="card"><label for="p-days">Days to cook for</label><input id="p-days" inputmode="numeric" value="' + pd + '">' +
       '<table style="margin-top:10px"><tr><th>Batch</th><th>Raw</th><th>Portions</th></tr>' +
       '<tr><td>Ground beef</td><td>' + b.beef.raw.toLocaleString() + ' g</td><td>' + b.beef.portions + '</td></tr>' +
       '<tr><td>Chicken thigh</td><td>' + b.thigh.raw.toLocaleString() + ' g</td><td>' + b.thigh.portions + '</td></tr>' +
       '<tr><td>Rice, dry</td><td>' + b.rice.raw.toLocaleString() + ' g</td><td>' + b.rice.portions + '</td></tr>' +
       '<tr><td>Olive oil</td><td>' + b.oilTbsp + ' tbsp</td><td>at the table</td></tr></table></div>';
-    h += '<div class="card"><h2>Portion calculator</h2>';
-    [['beef', 'Cooked beef total, with juices (g)'], ['thigh', 'Cooked thigh total (g)'], ['rice', 'Cooked rice total (g)']].forEach(function (r) {
-      h += '<label for="t-' + r[0] + '" style="margin-top:8px">' + r[1] + '</label><input id="t-' + r[0] + '" inputmode="decimal" value="' + ((S.totals && S.totals[r[0]]) || '') + '">' +
-        '<div class="stat" style="margin-top:4px"><span>Each portion</span><b id="o-' + r[0] + '">' + (pw[r[0]] ? fmt(pw[r[0]], 0) + ' g' : '–') + '</b></div>';
+    if (!S.yields) S.yields = {};
+    if (!S.pots) S.pots = {};
+    var NAMES = { beef: 'Ground beef', thigh: 'Chicken thigh', rice: 'Rice' };
+    h += '<div class="card"><h2>Portioning</h2><p class="dim">No need to weigh the whole batch. Put a box on the scale, zero it, and fill to the target. Stir the pot before and as you go so the juices spread evenly.</p></div>';
+    ['beef', 'thigh', 'rice'].forEach(function (k) {
+      var tgt = P.portionTarget(k, pd, S.yields[k]);
+      h += '<div class="card"><h2>' + NAMES[k] + ' · ' + b[k].portions + ' boxes</h2>' +
+        '<div class="big">' + fmt(tgt, 0) + ' g</div><p class="dim">per box. ' + (S.yields[k] ? 'From your last cook.' : 'An estimate until you do step 2 once.') + '</p>' +
+        '<ol><li>Fill every box to ' + fmt(tgt, 0) + ' g.</li><li>Then say what happened:</li></ol>' +
+        '<div class="row" style="margin-top:8px"><div><label for="lo-' + k + '">Grams</label><input id="lo-' + k + '" inputmode="decimal"></div>' +
+        '<div><label for="lw-' + k + '">Which way</label><select id="lw-' + k + '"><option value="1">left in the pot</option><option value="-1">short on the last box</option></select></div></div>' +
+        '<div id="lr-' + k + '" class="plates" style="margin-top:10px;display:none"></div>' +
+        '<button type="button" class="ghost" id="ls-' + k + '" style="margin-top:8px;display:none">Use this for next cook</button>' +
+        '<details><summary>Or weigh the whole pot</summary>' +
+        '<label for="pe-' + k + '" style="margin-top:8px">Empty pot or pan (g), saved for next time</label><input id="pe-' + k + '" inputmode="decimal" value="' + (S.pots[k] || '') + '">' +
+        '<label for="pf-' + k + '" style="margin-top:8px">Pot with the cooked food (g)</label><input id="pf-' + k + '" inputmode="decimal">' +
+        '<div class="stat" style="margin-top:8px"><span>Each box</span><b id="pp-' + k + '">–</b></div>' +
+        '<p class="dim" style="margin-top:6px">Set the hot pot on a folded towel and zero the scale first. Check the pot plus food is under your scale\'s limit, often 5 kg.</p></details></div>';
     });
-    h += '<p class="dim" style="margin-top:10px">Expect roughly 139 g beef, 218 g thigh and 156 g rice per portion. Chili: weigh the pot and divide by its dinner count. Same for BBQ.</p></div>';
-    h += '<div class="card"><h2>Cook order</h2><ol><li>Rice in the rice cooker.</li><li>Thighs: dry rub, 425°F for 20 to 25 minutes, at least 165°F inside.</li><li>Brown all the beef in one pot. Do not drain.</li><li>Weigh the beef and split: half taco, the rest between chili and BBQ.</li><li>Taco: chili powder, cumin, smoked paprika, garlic, onion, oregano, salt.</li><li>Chili: diced tomatoes, 2 tbsp tomato paste, onion, garlic, chili powder, cumin. Simmer 15 minutes.</li><li>BBQ: 3 tbsp tomato paste, 2 tbsp cider vinegar, smoked paprika, garlic, mustard powder.</li><li>Box it. Fridge for 4 days, freeze the rest.</li></ol></div>';
+    h += '<div class="card"><h2>Cook order</h2><ol><li>Rice in the rice cooker.</li><li>Thighs: dry rub, 425°F for 20 to 25 minutes, at least 165°F inside.</li><li>Brown all the beef in one pot. Do not drain.</li><li>Box the breakfast portions plain, with taco seasoning. Keep back the dinner portions for chili and BBQ.</li><li>Taco: chili powder, cumin, smoked paprika, garlic, onion, oregano, salt.</li><li>Chili: diced tomatoes, 2 tbsp tomato paste, onion, garlic, chili powder, cumin. Simmer 15 minutes.</li><li>BBQ: 3 tbsp tomato paste, 2 tbsp cider vinegar, smoked paprika, garlic, mustard powder.</li><li>Chili and BBQ: the sauce adds weight, so fill their boxes by eye, then weigh two and even them out.</li><li>Fridge for 4 days, freeze the rest.</li></ol></div>';
     view.innerHTML = h;
     bindInput('p-days', function (v) { var n = Math.round(num(v) || 0); if (n >= 1 && n <= 14) { S.prepDays = n; } }, function () { renderPrep(); });
     ['beef', 'thigh', 'rice'].forEach(function (k) {
-      bindInput('t-' + k, function (v) {
-        if (!S.totals) S.totals = {}; if (!S.portions) S.portions = {};
-        var n = num(v); S.totals[k] = n;
-        S.portions[k] = n ? n / P.batch(S.prepDays || 7)[k].portions : null;
-        document.getElementById('o-' + k).textContent = S.portions[k] ? fmt(S.portions[k], 0) + ' g' : '–';
-      });
+      var tgt = Math.round(P.portionTarget(k, pd, S.yields[k])), pending = null;
+      function left() {
+        var g = num(document.getElementById('lo-' + k).value), way = +document.getElementById('lw-' + k).value, out = document.getElementById('lr-' + k), btn = document.getElementById('ls-' + k);
+        if (g === null) { out.style.display = 'none'; btn.style.display = 'none'; pending = null; return; }
+        pending = P.calibrate(k, pd, tgt, g * way);
+        var per = Math.abs(pending.perBox);
+        out.style.display = 'block'; btn.style.display = 'block';
+        out.textContent = (g === 0 ? 'Spot on. ' : way > 0 ? 'Add about ' + fmt(per, 0) + ' g to each box to use it up. ' : 'Take about ' + fmt(per, 0) + ' g from each full box to top up the last one. ') + 'True portion: ' + fmt(pending.portion, 0) + ' g.';
+      }
+      document.getElementById('lo-' + k).addEventListener('input', left);
+      document.getElementById('lw-' + k).addEventListener('change', left);
+      document.getElementById('ls-' + k).onclick = function () {
+        if (!pending) return;
+        S.yields[k] = pending.yieldFactor; if (!S.portions) S.portions = {}; S.portions[k] = pending.portion; save(); toast('Saved. Next cook targets ' + fmt(pending.portion, 0) + ' g.'); renderPrep();
+      };
+      function pot() {
+        var e = num(document.getElementById('pe-' + k).value), f = num(document.getElementById('pf-' + k).value), o = document.getElementById('pp-' + k);
+        if (e !== null) { S.pots[k] = e; save(); }
+        if (e === null || f === null || f <= e) { o.textContent = '–'; return; }
+        var food = f - e, each = food / b[k].portions;
+        o.textContent = fmt(each, 0) + ' g';
+        S.yields[k] = food / b[k].raw; if (!S.portions) S.portions = {}; S.portions[k] = each; save();
+      }
+      document.getElementById('pe-' + k).addEventListener('input', pot);
+      document.getElementById('pf-' + k).addEventListener('input', pot);
     });
   }
 

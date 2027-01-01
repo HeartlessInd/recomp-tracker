@@ -105,4 +105,10 @@ assert.equal(P.targetFor(satC[6], 4, cl, '2027-01-16').weight, 50);
 cl['2027-01-09'].ex.carry[3].r = 24; assert.equal(P.targetFor(satC[6], 4, cl, '2027-01-16').weight, 45);
 assert.equal(P.targetFor(satC[6], 4, {}, '2027-01-16'), null);
 assert.equal(P.flags({ start: '2027-01-04', days: {}, lifts: { '2027-01-09': cl['2027-01-09'], '2027-01-16': cl['2027-01-09'], '2027-01-23': cl['2027-01-09'] } }, '2027-01-23').length, 0);
+
+// portion targets and calibration
+near(P.portionTarget('beef', 7), 138.6, 0.01); near(P.portionTarget('thigh', 7), 217.5, 0.01); near(P.portionTarget('rice', 7), 156.2, 0.01);
+var cal = P.calibrate('beef', 7, 139, 70); near(cal.total, 2016, 0.01); near(cal.portion, 144, 0.01); near(cal.perBox, 5, 0.01); near(cal.yieldFactor, 2016 / 2695, 1e-6);
+near(P.calibrate('beef', 7, 139, -42).portion, 136, 0.01); near(P.portionTarget('beef', 7, cal.yieldFactor), 144, 0.01);
+near(P.portionTarget('beef', 4, cal.yieldFactor), 144, 0.01);
 console.log('all checks passed');
