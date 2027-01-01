@@ -92,7 +92,10 @@
       { id: 'curl', name: 'Barbell or EZ-bar curl', sets: 2, lo: 10, hi: 12, step: 2.5 },
       { id: 'cg_pushup', name: 'Close-grip push-up or dip', sets: 2, note: 'as many as possible' },
       { id: 'lateral_drop', name: 'Lateral raise into band', sets: 3, lo: 15, hi: 20 },
-      { id: 'carry', name: 'Side plank or suitcase carry', sets: 2, sides: true }
+      { slot: 'sat_core', options: [
+        { id: 'side_plank', name: 'Side plank', sets: 2, sides: true },
+        { id: 'carry', name: 'Suitcase carry', sets: 2, sides: true, hi: 30, step: 5 }
+      ] }
     ] }
   };
 
@@ -129,15 +132,34 @@
     tri_ext: { ez: 1, cue: 'Elbows point up. 3 seconds down into a deep stretch.', film: 'From the side at head height.' },
     cg_pushup: { cue: 'Elbows close to your sides.', film: 'Phone on the floor to your side, whole body in frame.' },
     lateral_drop: { db: 1, cue: 'Go straight from dumbbells to the band with no rest.', film: 'From the front at chest height, both arms in frame.' },
-    carry: { cue: 'Side plank: elbow under shoulder, body in one straight line, hips high. To carry instead: hold the weight in one hand, stand tall with no lean, and walk laps of your space, turning as needed, until the timer ends. Do the left side, then the right.', film: 'Side plank: from the front at floor level, whole body in frame. Carry: from the front as you walk toward the phone.' }
+    side_plank: { cue: 'Elbow under shoulder, body in one straight line, hips high. Left side, then right.', film: 'From the front at floor level, whole body in frame.' },
+    carry: { cue: 'Hold the weight in one hand, stand tall with no lean toward it. Walk laps of your space, turning as needed, until the timer ends. Left hand, then right. Add weight once every hold reaches 30 seconds.', film: 'From the front as you walk toward the phone, whole body in frame.' }
   };
   var FILM_GENERAL = 'Prop the phone so it cannot move. Good light, no window behind you. Record one working set of 3 to 5 reps.';
 
   // How an exercise is logged: 'load' (weight and reps), 'reps' (reps only), 'time' (seconds held).
-  var TIMED = { vacuum: 30, pallof: 30, carry: 30 };
+  var TIMED = { vacuum: 30, pallof: 30, carry: 30, side_plank: 30 };
+  var TIMED_LOAD = ['carry'];   // seconds held with a weight
+  var SPLIT_HOLD = ['vacuum'];  // total time plus the first unbroken hold
   var REPS_ONLY = ['dip', 'deficit_pushup', 'band_fly', 'band_lateral', 'serratus', 'pullup_wide', 'band_pulldown', 'pull_apart', 'pullup_neutral', 'rear_fly', 'leg_raise', 'cg_pushup'];
-  function kindOf(ex) { return TIMED[ex.id] ? 'time' : REPS_ONLY.indexOf(ex.id) !== -1 ? 'reps' : 'load'; }
+  function kindOf(ex) { return TIMED_LOAD.indexOf(ex.id) !== -1 ? 'timeload' : TIMED[ex.id] ? 'time' : REPS_ONLY.indexOf(ex.id) !== -1 ? 'reps' : 'load'; }
   function holdFor(ex) { return TIMED[ex.id] || 0; }
+  function splitHold(ex) { return SPLIT_HOLD.indexOf(ex.id) !== -1; }
+  // The exercises of a session with each either-or slot resolved to the chosen option.
+  function exList(k, variants) {
+    return SESSIONS[k].ex.map(function (e) {
+      if (!e.options) return e;
+      var want = variants && variants[e.slot], pick = e.options[0];
+      e.options.forEach(function (o) { if (o.id === want) pick = o; });
+      return { id: pick.id, name: pick.name, sets: pick.sets, sides: pick.sides, hi: pick.hi, lo: pick.lo, step: pick.step, note: pick.note, slot: e.slot, options: e.options };
+    });
+  }
+  // Every exercise a session can contain, including both sides of each either-or slot.
+  function exAll(k) {
+    var out = [];
+    SESSIONS[k].ex.forEach(function (e) { if (e.options) e.options.forEach(function (o) { out.push(o); }); else out.push(e); });
+    return out;
+  }
   function guideFor(ex) { return GUIDE[ex.id] || {}; }
   function restFor(ex) { return ex.ramp || guideFor(ex).bar ? 150 : 75; }
   function round5(w) { return Math.round(w / 5) * 5; }
@@ -205,8 +227,8 @@
     }
     var dropped = [];
     Object.keys(SESSIONS).forEach(function (k) {
-      SESSIONS[k].ex.forEach(function (ex) {
-        if (!ex.step || dropped.indexOf(ex.name) !== -1) return;
+      exAll(k).forEach(function (ex) {
+        if (!ex.step || kindOf(ex) !== 'load' || dropped.indexOf(ex.name) !== -1) return;
         var h = history(S.lifts, ex.id, date);
         if (h.length < 3) return;
         var x = e1rm(h[h.length - 1].sets), y = e1rm(h[h.length - 2].sets), z = e1rm(h[h.length - 3].sets);
@@ -324,8 +346,8 @@
     o.sessions = Object.keys(S.lifts).filter(function (d) { return d <= date; }).length;
     var seen = {};
     Object.keys(SESSIONS).forEach(function (k) {
-      SESSIONS[k].ex.forEach(function (ex) {
-        if (seen[ex.id] || kindOf(ex) !== 'load') return; seen[ex.id] = 1;
+      exAll(k).forEach(function (ex) {
+        if (seen[ex.id] || (kindOf(ex) !== 'load' && kindOf(ex) !== 'timeload')) return; seen[ex.id] = 1;
         var h = history(S.lifts, ex.id, date);
         if (h.length) o.lifts.push({ ex: ex, first: topSet(h[0].sets), last: topSet(h[h.length - 1].sets), n: h.length, firstDate: h[0].date, lastDate: h[h.length - 1].date });
       });
@@ -390,7 +412,7 @@
     iso: iso, parse: parse, addDays: addDays, daysBetween: daysBetween, dayKey: dayKey,
     isTrainingDay: isTrainingDay, weekNumber: weekNumber, isDeload: isDeload,
     macros: macros, dayTotals: dayTotals, lastEntry: lastEntry, targetFor: targetFor, setsFor: setsFor,
-    kindOf: kindOf, holdFor: holdFor, overall: overall, topSet: topSet,
+    kindOf: kindOf, holdFor: holdFor, splitHold: splitHold, exList: exList, exAll: exAll, overall: overall, topSet: topSet,
     KG: KG, platesFor: platesFor, platesNear: platesNear, parseList: parseList,
     GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
     weekAvg: weekAvg, rate: rate, ratio: ratio, navyBf: navyBf, verdict: verdict, batch: batch, mean: mean

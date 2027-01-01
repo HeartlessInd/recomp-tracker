@@ -2,13 +2,13 @@
 (function () {
   'use strict';
   var P = window.Plan;
-  var KEY = 'recomp.v1', VERSION = 9;
+  var KEY = 'recomp.v1', VERSION = 10;
   var view = document.getElementById('view');
   var toastEl = document.getElementById('toast');
   var tab = 'today';
   var liftDay = null;
 
-  function blank() { return { v: 1, start: P.PLAN.start, days: {}, lifts: {}, checks: {}, portions: {}, units: {}, equip: { bar: 45, barPlates: '45, 35, 25, 10, 5, 2.5', ez: null, dbHandle: null, dbPlates: '' } }; }
+  function blank() { return { variants: {}, v: 1, start: P.PLAN.start, days: {}, lifts: {}, checks: {}, portions: {}, units: {}, equip: { bar: 45, barPlates: '45, 35, 25, 10, 5, 2.5', ez: null, dbHandle: null, dbPlates: '' } }; }
   var memoryOnly = false;
   function load() {
     try {
@@ -239,7 +239,7 @@
   function renderLift() {
     var d = today(), wk = P.weekNumber(d, S.start);
     if (!liftDay) liftDay = P.SESSIONS[P.dayKey(d)] ? P.dayKey(d) : 'mon';
-    var ses = P.SESSIONS[liftDay];
+    var ses = P.SESSIONS[liftDay], exs = P.exList(liftDay, S.variants);
     var saved = S.lifts[d] && S.lifts[d].session === liftDay ? S.lifts[d] : null;
     var h = '<h1>Lift</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
     h += '<div class="card"><label for="ses">Session</label><select id="ses">';
@@ -248,16 +248,25 @@
     if (P.isDeload(wk)) h += '<p class="warn" style="margin:10px 0 0">Deload week: half the sets, same weights.</p>';
     if (wk >= 1 && wk <= 3) h += '<p class="dim" style="margin:10px 0 0">Warm up first, then every working set at the target weight. Stop about three reps short of failure.</p>';
     h += '</div><div class="card">';
-    ses.ex.forEach(function (ex, xi) {
+    exs.forEach(function (ex, xi) {
       var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d);
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       var rows = ex.sides ? n * 2 : n;
-      h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + (n === 1 ? ' set' : ' sets') + (ex.sides ? ' per side' : '') + (range ? ' × ' + range : '') + (P.holdFor(ex) && !ex.note ? ' · ' + P.holdFor(ex) + ' seconds each' : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
+      var kind0 = P.kindOf(ex);
+      if (kind0 === 'time' || kind0 === 'timeload') range = '';
+      h += '<div class="ex"><h3>' + esc(ex.name) + '</h3>';
+      if (ex.options) {
+        h += '<div class="row" style="margin:6px 0 8px">';
+        ex.options.forEach(function (o) { h += '<button type="button" class="small ' + (o.id === ex.id ? '' : 'ghost') + '" data-variant="' + esc(ex.slot) + '" data-vid="' + esc(o.id) + '">' + esc(o.name) + '</button>'; });
+        h += '</div>';
+      }
+      h += '<div class="dim">' + n + (n === 1 ? ' set' : ' sets') + (ex.sides ? ' per side' : '') + (range ? ' × ' + range : '') + (P.holdFor(ex) && !ex.note ? ' · ' + P.holdFor(ex) + ' seconds each' : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
       var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0], kind = P.kindOf(ex), hold = P.holdFor(ex);
       if (tgt) h += '<div class="target">Load ' + toDisp(tgt.weight, unit, true) + ' ' + unit + ' (' + other(unit === 'kg' ? Math.round(tgt.weight / P.KG * 2) / 2 * P.KG : tgt.weight, unit) + ') · ' + esc(tgt.why) + '</div>';
       if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + setsLine(last.sets, unit, kind) + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
       var g = P.guideFor(ex), det = '', firstLb = sv0 && sv0.w ? sv0.w : (tgt ? tgt.weight : 0);
-      if (kind !== 'load') { /* no weight to convert or load */ }
+      if (kind === 'timeload') h += '<div class="dim" id="cv-' + xi + '" style="margin-bottom:6px">' + esc(convText(firstLb, unit)) + '</div>';
+      else if (kind !== 'load') { /* no weight to convert or load */ }
       else if (g.bar || g.ez || g.db) h += '<div class="plates"><div id="cv-' + xi + '">' + esc(convText(firstLb, unit)) + '</div><div id="pl-' + xi + '">' + esc(plateLine(ex, firstLb) || 'Enter a weight in set 1 to see what to load.') + '</div></div>';
       else h += '<div class="dim" id="cv-' + xi + '" style="margin-bottom:6px">' + esc(convText(firstLb, unit)) + '</div>';
       if (g.bar && tgt) {
@@ -268,13 +277,20 @@
       det += '<p><b>Rest:</b> ' + (P.restFor(ex) === 150 ? '2 to 3 minutes' : '60 to 90 seconds') + '</p>';
       h += '<details><summary>' + (kind === 'load' ? 'Warm-up and cues' : 'Cues') + '</summary>' + det + '</details>';
       var i, sv;
-      if (kind === 'time') {
-        h += '<div class="sets"><span></span><span>seconds held</span><span>timer</span>';
+      if (kind === 'time' || kind === 'timeload') {
+        var split = P.splitHold(ex), four = split || kind === 'timeload';
+        if (split) h += '<p class="dim" style="margin:0 0 8px">If you have to release and re-engage, tap the timer bar when you first release. The set still counts for the full time, and your first unbroken hold is recorded so you can watch it grow.</p>';
+        h += '<div class="sets' + (four ? ' four' : '') + '"><span></span>' +
+          (kind === 'timeload' ? '<button type="button" class="ghost small unit" data-unit="' + xi + '" aria-label="' + esc(ex.name) + ' unit, now ' + unit + '">' + unit + '</button>' : '') +
+          '<span>' + (split ? 'total s' : 'seconds') + '</span>' + (split ? '<span>first hold s</span>' : '') + '<span>timer</span>';
         for (i = 0; i < rows; i++) {
           sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
           var lab = ex.sides ? (Math.floor(i / 2) + 1) + (i % 2 ? 'R' : 'L') : (i + 1);
-          h += '<span>' + lab + '</span><input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + lab + ' seconds" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">' +
-            '<button type="button" class="ghost small hold" data-hold="' + xi + '" data-hs="' + i + '">Start ' + hold + ' s</button>';
+          h += '<span>' + lab + '</span>';
+          if (kind === 'timeload') h += '<input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + lab + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + (sv && sv.w ? toDisp(sv.w, unit) : (tgt ? toDisp(tgt.weight, unit, true) : '')) + '">';
+          h += '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + lab + ' seconds" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
+          if (split) h += '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + lab + ' first hold seconds" data-x="' + xi + '" data-s="' + i + '" data-k="f" value="' + (sv && sv.f ? sv.f : '') + '">';
+          h += '<button type="button" class="ghost small hold" data-hold="' + xi + '" data-hs="' + i + '">' + hold + ' s</button>';
         }
         h += '</div>';
       } else if (kind === 'reps') {
@@ -294,7 +310,7 @@
         }
         h += '</div>';
       }
-      if (ex.step) {
+      if (ex.step && kind === 'load') {
         var sr = saved && saved.rir ? saved.rir[ex.id] : null;
         h += '<label for="rir-' + xi + '" style="margin-top:10px">Reps you had left on the last set</label><select id="rir-' + xi + '" data-rir="' + xi + '"><option value="">Not logged</option>';
         [[0, '0: nothing left'], [1, '1'], [2, '2'], [3, '3'], [4, '4 or more']].forEach(function (o) { h += '<option value="' + o[0] + '"' + (sr === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; });
@@ -307,10 +323,11 @@
 
     document.getElementById('ses').onchange = function () { liftDay = this.value; renderLift(); };
     function collect() {
-      var rec = { session: liftDay, ex: {}, rir: {} }, any = false;
-      each('select[data-rir]', function (sel) { if (sel.value !== '') rec.rir[ses.ex[+sel.getAttribute('data-rir')].id] = +sel.value; });
+      var rec = { session: liftDay, ex: {}, rir: {} }, any = false, prev = S.lifts[d] && S.lifts[d].session === liftDay ? S.lifts[d] : null;
+      if (prev) Object.keys(prev.ex).forEach(function (id) { if (!exs.some(function (e) { return e.id === id; })) rec.ex[id] = prev.ex[id]; });
+      each('select[data-rir]', function (sel) { if (sel.value !== '') rec.rir[exs[+sel.getAttribute('data-rir')].id] = +sel.value; });
       each('input[data-x]', function (inp) {
-        var ex = ses.ex[+inp.getAttribute('data-x')], si = +inp.getAttribute('data-s'), k = inp.getAttribute('data-k');
+        var ex = exs[+inp.getAttribute('data-x')], si = +inp.getAttribute('data-s'), k = inp.getAttribute('data-k');
         if (!rec.ex[ex.id]) rec.ex[ex.id] = [];
         if (!rec.ex[ex.id][si]) rec.ex[ex.id][si] = { w: 0, r: 0 };
         var val = num(inp.value) || 0;
@@ -323,50 +340,59 @@
     each('input[data-x]', function (inp) {
       inp.addEventListener('change', function () {
         collect();
-        if (inp.getAttribute('data-k') === 'r' && num(inp.value) > 0) startRest(P.restFor(ses.ex[+inp.getAttribute('data-x')]));
+        if (inp.getAttribute('data-k') === 'r' && num(inp.value) > 0) startRest(P.restFor(exs[+inp.getAttribute('data-x')]));
       });
     });
     each('select[data-rir]', function (sel) { sel.addEventListener('change', collect); });
     each('[data-hold]', function (b) {
       b.onclick = function () {
-        var ex = ses.ex[+b.getAttribute('data-hold')];
+        var ex = exs[+b.getAttribute('data-hold')];
         var inp = view.querySelector('input[data-x="' + b.getAttribute('data-hold') + '"][data-s="' + b.getAttribute('data-hs') + '"]');
-        startHold(P.holdFor(ex), function (held) {
-          if (held > 0 && inp) { inp.value = held; collect(); }
+        var sel = 'input[data-x="' + b.getAttribute('data-hold') + '"][data-s="' + b.getAttribute('data-hs') + '"]';
+        inp = view.querySelector(sel + '[data-k="r"]');
+        var fin = view.querySelector(sel + '[data-k="f"]');
+        startHold(P.holdFor(ex), P.splitHold(ex), function (held, first) {
+          if (held > 0 && inp) { inp.value = held; if (fin) fin.value = first || held; collect(); }
           if (held >= P.holdFor(ex)) startRest(P.restFor(ex));
         });
       };
     });
     each('input[data-k="w"][data-s="0"]', function (inp) {
       inp.addEventListener('input', function () {
-        var xi = +inp.getAttribute('data-x'), ex = ses.ex[xi], el = document.getElementById('pl-' + xi), cv = document.getElementById('cv-' + xi);
+        var xi = +inp.getAttribute('data-x'), ex = exs[xi], el = document.getElementById('pl-' + xi), cv = document.getElementById('cv-' + xi);
         var lbNow = fromDisp(num(inp.value) || 0, unitOf(ex));
         if (cv) cv.textContent = convText(lbNow, unitOf(ex));
         if (el) el.textContent = plateLine(ex, lbNow) || 'Enter a weight in set 1 to see what to load.';
       });
     });
+    each('[data-variant]', function (b) {
+      b.onclick = function () {
+        var y = window.scrollY; collect(); S.variants[b.getAttribute('data-variant')] = b.getAttribute('data-vid'); save(); renderLift(); window.scrollTo(0, y);
+      };
+    });
     each('[data-unit]', function (b) {
       b.onclick = function () {
-        var ex = ses.ex[+b.getAttribute('data-unit')], y = window.scrollY;
+        var ex = exs[+b.getAttribute('data-unit')], y = window.scrollY;
         collect(); S.units[ex.id] = unitOf(ex) === 'kg' ? 'lb' : 'kg'; save(); renderLift(); window.scrollTo(0, y);
       };
     });
     document.getElementById('lift-save').onclick = function () { toast(collect() ? 'Session saved' : 'Enter reps for at least one set'); };
     document.getElementById('send-lift').onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay }); };
-    each('[data-form]', function (b) { b.onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay, ex: ses.ex[+b.getAttribute('data-form')] }); }; });
+    each('[data-form]', function (b) { b.onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay, ex: exs[+b.getAttribute('data-form')] }); }; });
   }
 
   /* ---------- Send to Claude ---------- */
   function setsLine(sets, unit, kind) {
     var u = unit || 'lb', any = false;
-    if (kind === 'time') return sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { return x.r + 's'; }).join(', ');
+    if (kind === 'time') return sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { return x.r + 's' + (x.f && x.f < x.r ? ' (first hold ' + x.f + 's)' : ''); }).join(', ');
+    if (kind === 'timeload') { var tl = sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { if (x.w) any = true; return (x.w ? toDisp(x.w, u) + ' for ' : '') + x.r + 's'; }).join(', '); return tl + (any ? ' (' + u + ')' : ''); }
     var out = sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { if (x.w) any = true; return (x.w ? toDisp(x.w, u) + '×' : '') + x.r; }).join(', ');
     return out + (any ? ' (' + u + ')' : '');
   }
   function sessionLines(d) {
     var lf = S.lifts[d], out = [];
     if (!lf) return out;
-    P.SESSIONS[lf.session].ex.forEach(function (ex) {
+    P.exAll(lf.session).forEach(function (ex) {
       var line = setsLine(lf.ex[ex.id] || [], unitOf(ex), P.kindOf(ex));
       if (line) out.push(ex.name + ': ' + line);
     });
@@ -588,7 +614,7 @@
       var dd = P.addDays(d, -i), lf = S.lifts[dd];
       if (!lf) continue;
       var parts = [];
-      P.SESSIONS[lf.session].ex.forEach(function (ex) {
+      P.exAll(lf.session).forEach(function (ex) {
         var sets = (lf.ex[ex.id] || []).filter(function (s) { return s && s.r > 0; });
         if (sets.length) parts.push(ex.name + ' ' + setsLine(sets, unitOf(ex), P.kindOf(ex)));
       });
@@ -615,7 +641,8 @@
     L.push('Sessions logged in total: ' + o.sessions);
     o.lifts.forEach(function (x) {
       var u = unitOf(x.ex);
-      L.push(x.ex.name + ': ' + toDisp(x.first.w, u) + '×' + x.first.r + ' to ' + toDisp(x.last.w, u) + '×' + x.last.r + ' ' + u + ' (' + x.n + (x.n === 1 ? ' session)' : ' sessions)'));
+      var tm = P.kindOf(x.ex) === 'timeload' ? 's' : '';
+      L.push(x.ex.name + ': ' + toDisp(x.first.w, u) + '×' + x.first.r + tm + ' to ' + toDisp(x.last.w, u) + '×' + x.last.r + tm + ' ' + u + ' (' + x.n + (x.n === 1 ? ' session)' : ' sessions)'));
     });
     return L.join('\n');
   }
@@ -836,29 +863,34 @@
     o.frequency.value = freq; g.gain.value = 0.25; o.connect(g); g.connect(ctx.destination); o.start(when); o.stop(when + len);
   }
   // A 3 second get-set count, then the hold. done(secondsHeld) runs at the end or when stopped early.
-  function startHold(sec, done) {
+  function startHold(sec, split, done) {
     var lead = 3, t0 = Date.now();
     clearInterval(restTick);
     try {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (AC) { audio = audio || new AC(); if (audio.resume) audio.resume(); var n0 = audio.currentTime; beepAt(audio, n0 + lead, 880, 0.15); beepAt(audio, n0 + lead + sec, 1320, 0.2); beepAt(audio, n0 + lead + sec + 0.3, 1320, 0.35); }
     } catch (e) {}
-    holdState = { start: t0 + lead * 1000, end: t0 + (lead + sec) * 1000, sec: sec, done: done };
+    holdState = { start: t0 + lead * 1000, end: t0 + (lead + sec) * 1000, sec: sec, done: done, split: split, first: 0 };
     drawHold(); restTick = setInterval(drawHold, 200);
   }
   function drawHold() {
     var h = holdState, now = Date.now();
     if (!h) return;
     if (now < h.start) { restEl.className = 'on'; restEl.textContent = 'Get set ' + Math.ceil((h.start - now) / 1000); return; }
-    if (now >= h.end) { holdState = null; clearInterval(restTick); restTick = null; restEl.className = ''; h.done(h.sec); return; }
-    restEl.className = 'on hold'; restEl.textContent = 'Hold ' + clock(Math.ceil((h.end - now) / 1000)) + ' · tap to stop';
+    if (now >= h.end) { holdState = null; clearInterval(restTick); restTick = null; restEl.className = ''; h.done(h.sec, h.first || h.sec); return; }
+    var left = clock(Math.ceil((h.end - now) / 1000));
+    restEl.className = 'on hold';
+    restEl.textContent = h.split && !h.first ? 'Hold ' + left + ' · tap when you release' : h.split ? 'Re-engage ' + left + ' · first hold ' + h.first + ' s · tap to stop' : 'Hold ' + left + ' · tap to stop';
   }
   restEl.onclick = function () {
     var h = holdState;
+    if (h && Date.now() < h.start) { holdState = null; stopRest(); try { if (audio && audio.suspend) { audio.suspend(); audio = null; } } catch (e0) {} return; }
+    if (h && h.split && !h.first) { h.first = Math.max(1, Math.floor((Date.now() - h.start) / 1000)); drawHold(); return; }
     if (h) {
       holdState = null; stopRest();
       try { if (audio && audio.suspend) { audio.suspend(); audio = null; } } catch (e) {}
-      h.done(Math.max(0, Math.floor((Date.now() - h.start) / 1000)));
+      var heldNow = Math.max(0, Math.floor((Date.now() - h.start) / 1000));
+      h.done(heldNow, h.first || heldNow);
       return;
     }
     stopRest();

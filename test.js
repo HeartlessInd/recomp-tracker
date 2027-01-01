@@ -41,7 +41,7 @@ near(P.ratio(48.5, 32.5), 1.4923, 0.001); near(P.navyBf(34, 16, 71), 15.06, 0.02
 var b = P.batch(7); assert.equal(b.beef.raw, 2695); assert.equal(b.beef.portions, 14); assert.equal(b.thigh.raw, 2030); assert.equal(b.rice.raw, 1155); assert.equal(b.rice.portions, 21);
 
 // every exercise has a cue and filming note
-Object.keys(P.SESSIONS).forEach(function (k) { P.SESSIONS[k].ex.forEach(function (ex) { var g = P.guideFor(ex); assert.ok(g.cue && g.film, 'guide missing for ' + ex.id); }); });
+Object.keys(P.SESSIONS).forEach(function (k) { P.exAll(k).forEach(function (ex) { var g = P.guideFor(ex); assert.ok(g.cue && g.film, 'guide missing for ' + ex.id); }); });
 // warm-ups and plates
 assert.deepEqual(P.warmups(135), [{ w: 45, r: 10 }, { w: 70, r: 5 }, { w: 95, r: 3 }, { w: 115, r: 1 }]);
 assert.deepEqual(P.warmups(65), [{ w: 45, r: 10 }, { w: 55, r: 1 }]);
@@ -95,4 +95,14 @@ assert.equal(ov.sessions, 2); assert.equal(ov.lifts[0].first.w, 115); assert.equ
 var part = P.overall({ start: '2027-01-04', days: {}, lifts: {}, checks: { '2027-01-04': { waist: 32.5, shoulders: 48.5 }, '2027-01-11': { waist: 32 } } }, '2027-01-12');
 assert.equal(part.checks.last.shoulders, 48.5); assert.equal(part.checks.last.waist, 32);
 assert.equal(P.overall({ start: '2027-01-04', days: {}, lifts: {}, checks: {} }, '2027-01-05').weighIns, 0);
+
+// either-or slot, weighted carry, split holds
+var satD = P.exList('sat', {}), satC = P.exList('sat', { sat_core: 'carry' });
+assert.equal(satD[6].id, 'side_plank'); assert.equal(satC[6].id, 'carry'); assert.equal(P.exAll('sat').length, 8); assert.equal(satD.length, 7);
+assert.equal(P.kindOf(satD[6]), 'time'); assert.equal(P.kindOf(satC[6]), 'timeload'); assert.ok(P.splitHold(P.SESSIONS.mon.ex[8]) && !P.splitHold(satD[6]));
+var cl = { '2027-01-09': { session: 'sat', ex: { carry: [{ w: 45, r: 30 }, { w: 45, r: 30 }, { w: 45, r: 30 }, { w: 45, r: 30 }] } } };
+assert.equal(P.targetFor(satC[6], 4, cl, '2027-01-16').weight, 50);
+cl['2027-01-09'].ex.carry[3].r = 24; assert.equal(P.targetFor(satC[6], 4, cl, '2027-01-16').weight, 45);
+assert.equal(P.targetFor(satC[6], 4, {}, '2027-01-16'), null);
+assert.equal(P.flags({ start: '2027-01-04', days: {}, lifts: { '2027-01-09': cl['2027-01-09'], '2027-01-16': cl['2027-01-09'], '2027-01-23': cl['2027-01-09'] } }, '2027-01-23').length, 0);
 console.log('all checks passed');
