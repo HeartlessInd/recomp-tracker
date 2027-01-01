@@ -25,7 +25,8 @@ assert.equal(P.targetFor(inc, 4, hit, '2027-01-25').weight, 140);
 var miss = { '2027-01-18': { session: 'mon', ex: { incline_mon: [{ w: 135, r: 8 }, { w: 135, r: 8 }, { w: 135, r: 7 }, { w: 135, r: 6 }] } } };
 assert.equal(P.targetFor(inc, 4, miss, '2027-01-25').weight, 135);
 // deload holds weight and halves sets even after a full hit
-assert.equal(P.targetFor(inc, 6, hit, '2027-02-08').weight, 135); assert.equal(P.setsFor(inc, 6), 2); assert.equal(P.setsFor(inc, 5), 4);
+var hit5 = { '2027-02-01': hit['2027-01-18'] };
+assert.equal(P.targetFor(inc, 6, hit5, '2027-02-08').weight, 135); assert.equal(P.setsFor(inc, 6), 2); assert.equal(P.setsFor(inc, 5), 4);
 // same-day entry is not treated as "last time"
 assert.equal(P.lastEntry(hit, 'incline_mon', '2027-01-18'), null);
 // no tracked load for bodyweight work with no history
@@ -38,4 +39,32 @@ assert.equal(P.rate({ '2027-01-17': { weight: 170 } }, '2027-01-17'), null);
 near(P.ratio(48.5, 32.5), 1.4923, 0.001); near(P.navyBf(34, 16, 71), 15.06, 0.02);
 // batch
 var b = P.batch(7); assert.equal(b.beef.raw, 2695); assert.equal(b.beef.portions, 14); assert.equal(b.thigh.raw, 2030); assert.equal(b.rice.raw, 1155); assert.equal(b.rice.portions, 21);
+
+// every exercise has a cue and filming note
+Object.keys(P.SESSIONS).forEach(function (k) { P.SESSIONS[k].ex.forEach(function (ex) { var g = P.guideFor(ex); assert.ok(g.cue && g.film, 'guide missing for ' + ex.id); }); });
+// warm-ups and plates
+assert.deepEqual(P.warmups(135), [{ w: 45, r: 10 }, { w: 70, r: 5 }, { w: 95, r: 3 }, { w: 115, r: 1 }]);
+assert.deepEqual(P.warmups(65), [{ w: 45, r: 10 }, { w: 55, r: 1 }]);
+assert.deepEqual(P.plates(135), [45]); assert.deepEqual(P.plates(115), [35]); assert.deepEqual(P.plates(125), [35, 5]);
+assert.deepEqual(P.plates(65), [10]); assert.deepEqual(P.plates(45), []); assert.equal(P.plates(47), null);
+assert.equal(P.restFor(inc), 150); assert.equal(P.restFor(P.SESSIONS.mon.ex[5]), 75);
+// effort: top of range with nothing left repeats the weight
+var grind = JSON.parse(JSON.stringify(hit)); grind['2027-01-18'].rir = { incline_mon: 0 };
+assert.equal(P.targetFor(inc, 4, grind, '2027-01-25').weight, 135);
+grind['2027-01-18'].rir = { incline_mon: 2 }; assert.equal(P.targetFor(inc, 4, grind, '2027-01-25').weight, 140);
+// restart after a break: 90%, rounded to 5
+assert.equal(P.targetFor(inc, 5, hit, '2027-02-01').weight, 120);
+assert.equal(P.targetFor(inc, 4, hit, '2027-01-30').weight, 140);
+// flags
+function wdays(end, n, fn) { var o = {}; for (var j = 0; j < n; j++) o[P.addDays(end, -j)] = { weight: fn(j) }; return o; }
+var fast = { start: '2027-01-04', lifts: {}, days: wdays('2027-02-07', 21, function (j) { return 160 + j * 0.3; }) };
+assert.ok(P.flags(fast, '2027-02-07').some(function (f) { return /1\.5 lb/.test(f.text); }));
+var flat = { start: '2027-01-04', lifts: {}, days: wdays('2027-02-07', 21, function () { return 165; }) };
+assert.ok(P.flags(flat, '2027-02-07').some(function (f) { return /10 days/.test(f.text); }));
+var okp = { start: '2027-01-04', lifts: {}, days: wdays('2027-02-07', 21, function (j) { return 160 + j * 0.17; }) };
+assert.equal(P.flags(okp, '2027-02-07').length, 0);
+function L(w, r) { return { session: 'mon', ex: { incline_mon: [{ w: w, r: r }, { w: w, r: r }] } }; }
+var drop = { start: '2027-01-04', days: {}, lifts: { '2027-01-25': L(135, 8), '2027-02-01': L(135, 7), '2027-02-08': L(135, 6) } };
+assert.ok(P.flags(drop, '2027-02-08').some(function (f) { return /Incline/.test(f.text); }));
+assert.equal(P.flags({ start: '2027-01-04', days: {}, lifts: {} }, '2027-01-05').length, 0);
 console.log('all checks passed');

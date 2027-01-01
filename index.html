@@ -58,6 +58,15 @@ nav button{background:transparent;color:var(--dim);padding:10px 2px;font-size:13
 nav button.on{color:var(--ink);background:#20232a}
 #toast{position:fixed;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom) + 78px);background:#2c3038;color:var(--ink);padding:12px 14px;border-radius:10px;text-align:center;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+#rest{display:none;position:fixed;left:14px;right:14px;width:auto;bottom:calc(env(safe-area-inset-bottom) + 70px);background:#2a2d34;color:var(--ink);font-size:18px;font-variant-numeric:tabular-nums;border:1px solid var(--line);box-shadow:0 4px 18px rgba(0,0,0,.5)}
+#rest.on{display:block}#rest.go{background:var(--ok);color:#10240f;border-color:var(--ok)}
+details{margin:6px 0 10px;border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:#15171b}
+summary{font-size:14px;color:var(--dim);font-weight:600}
+details p{font-size:14px;margin:8px 0 0}
+.flag{border-left:4px solid var(--warn);color:var(--ink)}.flag.bad{border-left-color:var(--bad)}
+.btn{display:block;text-align:center;font-weight:600;border-radius:10px;padding:14px;background:var(--acc);color:#fff;font-size:16px;margin:0}
+.btn.ghost{background:transparent;border:1px solid var(--line);color:var(--ink)}
+.hide{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}
 ol{margin:0;padding-left:20px}ol li{margin-bottom:6px}
 table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;padding:6px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
@@ -68,6 +77,7 @@ svg{display:block;width:100%;height:auto}
 </head>
 <body>
 <main id="view"><div class="card"><p>Loading. If this stays, the app script did not start.</p></div></main>
+<button id="rest" type="button" aria-live="off"></button>
 <div id="toast" role="status"></div>
 <nav id="nav">
   <button data-tab="today" type="button">Today</button>

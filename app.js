@@ -55,10 +55,15 @@
     return s;
   }
 
+  function flagsHtml(d) {
+    return P.flags(S, d).map(function (f) { return '<div class="card flag ' + f.level + '">' + esc(f.text) + '</div>'; }).join('');
+  }
+
   /* ---------- Today ---------- */
   function renderToday() {
     var d = today(), x = day(d), type = dayType(d), tg = P.PLAN.targets[type];
     var h = '<h1>' + esc(nice(d)) + '</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
+    h += flagsHtml(d);
     if (memoryOnly) h += '<div class="card bad">This phone is not saving data. Add the app to your Home Screen and open it from there.</div>';
 
     h += '<div class="card"><h2>Day type</h2><div class="row">' +
@@ -156,7 +161,16 @@
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
       if (tgt) h += '<div class="target">Load ' + tgt.weight + ' lb · ' + esc(tgt.why) + '</div>';
-      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + last.sets.map(function (s) { return (s.w ? s.w + '×' : '') + s.r; }).join(', ') + '</div>';
+      if (last) h += '<div class="dim" style="margin-bottom:8px">Last (' + esc(last.date.slice(5)) + '): ' + last.sets.map(function (s) { return (s.w ? s.w + '×' : '') + s.r; }).join(', ') + (last.rir !== null ? ' · ' + (last.rir >= 4 ? '4+' : last.rir) + ' left' : '') + '</div>';
+      var g = P.guideFor(ex), det = '';
+      if (g.bar && tgt) {
+        var wu = P.warmups(tgt.weight), pl = P.plates(tgt.weight);
+        if (wu.length) det += '<p><b>Warm-up:</b> ' + wu.map(function (u) { return u.w + ' × ' + u.r; }).join(', ') + '</p>';
+        det += '<p><b>Each side of the bar:</b> ' + (pl === null ? 'cannot be loaded evenly' : pl.length ? pl.join(' + ') : 'empty bar') + '</p>';
+      }
+      if (g.cue) det += '<p><b>Cues:</b> ' + esc(g.cue) + '</p>';
+      det += '<p><b>Rest:</b> ' + (P.restFor(ex) === 150 ? '2 to 3 minutes' : '60 to 90 seconds') + '</p>';
+      h += '<details><summary>Warm-up, plates and cues</summary>' + det + '</details>';
       h += '<div class="sets"><span></span><span>lb</span><span>reps</span>';
       for (var i = 0; i < n; i++) {
         var sv = saved && saved.ex[ex.id] && saved.ex[ex.id][i];
@@ -164,14 +178,22 @@
         h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
           '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
       }
-      h += '</div><button type="button" class="ghost small" style="margin-top:10px" data-form="' + xi + '">Form check</button></div>';
+      h += '</div>';
+      if (ex.step) {
+        var sr = saved && saved.rir ? saved.rir[ex.id] : null;
+        h += '<label for="rir-' + xi + '" style="margin-top:10px">Reps you had left on the last set</label><select id="rir-' + xi + '" data-rir="' + xi + '"><option value="">Not logged</option>';
+        [[0, '0: nothing left'], [1, '1'], [2, '2'], [3, '3'], [4, '4 or more']].forEach(function (o) { h += '<option value="' + o[0] + '"' + (sr === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; });
+        h += '</select>';
+      }
+      h += '<button type="button" class="ghost small" style="margin-top:10px" data-form="' + xi + '">Form check</button></div>';
     });
     h += '</div><button type="button" id="lift-save">Save session</button><button type="button" class="ghost" id="send-lift" style="margin-top:8px">Send session to Claude</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave reps empty for sets you skipped.</p>';
     view.innerHTML = h;
 
     document.getElementById('ses').onchange = function () { liftDay = this.value; renderLift(); };
     function collect() {
-      var rec = { session: liftDay, ex: {} }, any = false;
+      var rec = { session: liftDay, ex: {}, rir: {} }, any = false;
+      each('select[data-rir]', function (sel) { if (sel.value !== '') rec.rir[ses.ex[+sel.getAttribute('data-rir')].id] = +sel.value; });
       each('input[data-x]', function (inp) {
         var ex = ses.ex[+inp.getAttribute('data-x')], si = +inp.getAttribute('data-s'), k = inp.getAttribute('data-k');
         if (!rec.ex[ex.id]) rec.ex[ex.id] = [];
@@ -182,7 +204,13 @@
       if (any) { S.lifts[d] = rec; save(); }
       return any;
     }
-    each('input[data-x]', function (inp) { inp.addEventListener('change', collect); });
+    each('input[data-x]', function (inp) {
+      inp.addEventListener('change', function () {
+        collect();
+        if (inp.getAttribute('data-k') === 'r' && num(inp.value) > 0) startRest(P.restFor(ses.ex[+inp.getAttribute('data-x')]));
+      });
+    });
+    each('select[data-rir]', function (sel) { sel.addEventListener('change', collect); });
     document.getElementById('lift-save').onclick = function () { toast(collect() ? 'Session saved' : 'Enter reps for at least one set'); };
     document.getElementById('send-lift').onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay }); };
     each('[data-form]', function (b) { b.onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay, ex: ses.ex[+b.getAttribute('data-form')] }); }; });
@@ -264,9 +292,14 @@
     var files = [], busy = false, base = o.ex ? formText(o.ex) : todayText();
     var h = '<h1>' + (o.ex ? 'Form check' : 'Send to Claude') + '</h1><div class="sub">' + esc(o.ex ? o.ex.name : 'Your numbers so far today') + '</div>';
     h += '<div class="card"><label for="q">Your question (optional)</label><textarea id="q" style="min-height:70px;font-size:16px" placeholder="' + (o.ex ? 'What should I fix?' : 'Anything you want checked') + '"></textarea></div>';
-    h += '<div class="card"><h2>Pictures or video</h2>' +
-      (o.ex ? '<p class="dim">Film from the side with your whole body and the bar in frame. A video is turned into 6 still pictures.</p>' : '<p class="dim">Optional. A video is turned into 6 still pictures.</p>') +
-      '<label for="pick">Choose from your library or camera</label><input id="pick" type="file" accept="image/*,video/*" multiple>' +
+    var nFrames = o.ex ? 8 : 6;
+    if (o.ex) {
+      var g = P.guideFor(o.ex);
+      h += '<div class="card"><h2>How to film this lift</h2><p>' + esc(g.film || 'From the side, whole body in frame.') + '</p><p class="dim" style="margin:0">' + esc(P.FILM_GENERAL) + '</p></div>';
+    }
+    h += '<div class="card"><h2>Camera</h2><p class="dim">Opens the camera only. This app never reads your photo library. A video is turned into ' + nFrames + ' still pictures and is not saved.</p>' +
+      '<div class="row"><label class="btn" for="cam-v">Record video</label><label class="btn ghost" for="cam-p">Take photo</label></div>' +
+      '<input id="cam-v" class="hide" type="file" accept="video/*" capture="environment"><input id="cam-p" class="hide" type="file" accept="image/*" capture="environment">' +
       '<div id="thumbs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px"></div><p class="dim" id="pstat" style="margin:8px 0 0"></p></div>';
     h += '<div class="card"><h2>What gets sent</h2><textarea id="out" readonly aria-label="Message text"></textarea></div>';
     h += '<button type="button" id="share">Share to Claude</button><button type="button" class="ghost" id="copyonly" style="margin-top:8px">Copy text only</button>' +
@@ -283,21 +316,22 @@
       });
     }
     q.addEventListener('input', refresh); refresh();
-    document.getElementById('pick').onchange = function () {
-      var picked = Array.prototype.slice.call(this.files || []), chain = Promise.resolve(), failed = 0;
+    document.getElementById('cam-v').onchange = document.getElementById('cam-p').onchange = function () {
+      var picked = Array.prototype.slice.call(this.files || []), chain = Promise.resolve(), failed = 0, input = this;
       if (!picked.length) return;
-      busy = true; files = []; stat.textContent = 'Preparing…';
+      busy = true; stat.textContent = 'Preparing…';
       picked.forEach(function (f) {
         chain = chain.then(function () {
           if (f.type.indexOf('video') === 0) {
-            return framesFromVideo(f, 6).then(function (fr) { files = files.concat(fr); }, function () { failed++; });
+            return framesFromVideo(f, nFrames).then(function (fr) { files = files.concat(fr); }, function () { failed++; });
           }
           files.push(f);
         });
       });
       chain.then(function () {
-        busy = false; files = files.slice(0, 10);
-        stat.textContent = files.length + ' picture' + (files.length === 1 ? '' : 's') + ' ready' + (failed ? '. ' + failed + ' video could not be read: send screenshots from it instead.' : '.');
+        busy = false; files = files.slice(-10); input.value = '';
+        stat.innerHTML = files.length + ' picture' + (files.length === 1 ? '' : 's') + ' ready' + (failed ? '. The video could not be read. Take photos at the start, bottom and top of a rep instead.' : '.') + (files.length ? ' <button type="button" class="ghost small" id="clear">Clear</button>' : '');
+        var cl = document.getElementById('clear'); if (cl) cl.onclick = function () { files = []; stat.textContent = ''; refresh(); };
         refresh();
       });
     };
@@ -383,7 +417,7 @@
   }
   function renderWeek() {
     var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), cur = S.checks[d] || {};
-    var h = '<h1>Week</h1><div class="sub">' + esc(phaseLine(d)) + '</div>';
+    var h = '<h1>Week</h1><div class="sub">' + esc(phaseLine(d)) + '</div>' + flagsHtml(d);
     h += '<div class="card"><h2>Rate of loss</h2><div class="big">' + (r === null ? '–' : fmt(r, 2) + ' lb') + '</div><p class="dim">Target about 1.2 lb a week. ' + esc(P.verdict(r)) + '</p>' + chart() + '</div>';
     h += '<div class="card"><h2>Last 7 days</h2><table><tr><th>Measure</th><th>Average</th><th>Target</th></tr>' +
       '<tr><td>Weight</td><td>' + fmt(st.weightAvg) + ' lb</td><td>trend down</td></tr>' +
@@ -494,6 +528,19 @@
       navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, manual);
     } else manual();
   }
+  var restEl = document.getElementById('rest'), restEnd = 0, restTick = null;
+  function startRest(sec) {
+    restEnd = Date.now() + sec * 1000; clearInterval(restTick); drawRest(); restTick = setInterval(drawRest, 500);
+  }
+  function drawRest() {
+    var left = Math.ceil((restEnd - Date.now()) / 1000);
+    if (left < -90) { stopRest(); return; }
+    restEl.className = left > 0 ? 'on' : 'on go';
+    restEl.textContent = left > 0 ? 'Rest ' + Math.floor(left / 60) + ':' + (left % 60 < 10 ? '0' : '') + (left % 60) + ' · tap to clear' : 'Go · next set';
+  }
+  function stopRest() { clearInterval(restTick); restTick = null; restEl.className = ''; }
+  restEl.onclick = stopRest;
+
   var screens = { today: renderToday, lift: renderLift, week: renderWeek, prep: renderPrep, more: renderMore };
   function show(t) {
     tab = t;

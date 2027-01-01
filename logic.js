@@ -93,6 +93,101 @@
     ] }
   };
 
+  // Per-exercise coaching notes. cue: how to do it. film: how to record it. bar: loaded on the 45 lb barbell.
+  var GUIDE = {
+    incline_mon: { bar: 1, cue: 'Shoulder blades pinned back and down. Lower for 3 seconds to the upper chest and pause 1 second. Forearms vertical at the bottom.', film: 'Phone sideways, level with the bench, 6 to 8 feet to your side. Bar, elbows and hips all in frame. A second clip from a 45 degree angle past your feet shows elbow flare.' },
+    incline_thu: { bar: 1, cue: 'Same setup as Monday, lighter and controlled. Stop with about two reps left.', film: 'Phone sideways, level with the bench, 6 to 8 feet to your side. Bar, elbows and hips all in frame.' },
+    bench: { bar: 1, cue: 'Shoulder blades back, feet planted. Lower for 2 seconds to mid-chest with a brief pause. Elbows roughly halfway between tucked and flared.', film: 'Phone sideways, level with the bench, 6 to 8 feet to your side. A second clip from a 45 degree angle past your feet shows bar path and elbow flare.' },
+    dip: { cue: 'Slight forward lean. Lower until the upper arm is about level, then press. Stop short of any shoulder pain.', film: 'From the side at hip height, far enough back to see shoulders and knees.' },
+    deficit_pushup: { cue: 'Body rigid from head to heels. 3 seconds down, 1 second pause in the stretch.', film: 'Phone on the floor to your side, whole body in frame.' },
+    band_fly: { cue: 'Slight bend in the elbow. Squeeze for 2 seconds at the peak.', film: 'From the front at chest height, working arm fully in frame.' },
+    lateral: { cue: 'Lead with the elbows to shoulder height. 3 seconds down. No swing.', film: 'From the front at chest height, far enough back that both arms fit at full width.' },
+    band_lateral: { cue: 'Keep the band tight the whole way. Small, steady reps.', film: 'From the front at chest height, both arms in frame.' },
+    serratus: { cue: 'Reach long and hold 1 second with the shoulder blade pushed forward.', film: 'From the side at shoulder height.' },
+    vacuum: { cue: 'Full exhale, draw the navel in, hold.', film: 'No video needed.' },
+    pullup_wide: { cue: 'Start from a full hang. Pull chest to the bar. 3 seconds down.', film: 'From directly behind, far enough back to see the bar and your feet. A side clip shows swinging.' },
+    pullup_neutral: { cue: 'Full hang, pull high, 3 seconds down. Add partial reps at the end.', film: 'From directly behind, bar and feet in frame.' },
+    row_cs: { bar: 1, cue: 'Chest stays on the pad. Squeeze 1 second at the top, 2 seconds down.', film: 'From the side at bench height, bar and shoulders in frame.' },
+    row_bent: { bar: 1, cue: 'Flat back, torso about 45 degrees. Pull to the lower ribs without jerking.', film: 'From the side at hip height, whole body and bar in frame.' },
+    band_pulldown: { cue: 'Arms straight. Squeeze 2 seconds at the hips.', film: 'From the side, anchor point and hips in frame.' },
+    preacher: { cue: '3 seconds down to a full stretch. No bounce at the bottom.', film: 'From the side at elbow height.' },
+    curl: { cue: 'Elbows stay at your sides. No swing.', film: 'From the side at elbow height, hips in frame to show any lean.' },
+    pull_apart: { cue: 'Shoulders down. Squeeze 2 seconds.', film: 'From the front at chest height.' },
+    rear_fly: { cue: 'Lead with the elbows. Squeeze 2 seconds.', film: 'From the front at chest height, both arms in frame.' },
+    pallof: { cue: 'Braced and square. Do not let the band turn you.', film: 'From the front at chest height.' },
+    ohp: { bar: 1, cue: 'Squeeze glutes, ribs down. Bar travels over mid-foot. 3 seconds down, 1 second pause at the bottom.', film: 'Phone upright, from the side at chest height, far enough back that your feet and the bar at lockout both fit.' },
+    lateral_lean: { cue: 'Lean away from a support. Deep stretch at the bottom, 2 seconds down.', film: 'From the front at chest height, working arm fully in frame.' },
+    squat: { bar: 1, cue: 'Brace before you descend. 3 seconds down, knees tracking over toes. Moderate stance, depth to comfort.', film: 'Phone upright, from the side at hip height, feet and bar both in frame. A second clip from the front shows knee and hip tracking.' },
+    rdl: { bar: 1, cue: 'Hips back, soft knees, bar close to the legs, flat back. 3 seconds down to the stretch.', film: 'Phone upright, from the side at hip height, whole body and bar in frame.' },
+    leg_ext: { cue: 'Squeeze 1 second at the top.', film: 'From the side at knee height.' },
+    leg_curl: { cue: 'Squeeze 1 second at the top.', film: 'From the side at knee height.' },
+    calf: { cue: '2 second stretch at the bottom, 1 second hold at the top.', film: 'From the side at ankle height.' },
+    leg_raise: { cue: 'No swing. Curl the pelvis up at the top.', film: 'From the side, bar and feet in frame.' },
+    tri_ext: { cue: 'Elbows point up. 3 seconds down into a deep stretch.', film: 'From the side at head height.' },
+    cg_pushup: { cue: 'Elbows close to your sides.', film: 'Phone on the floor to your side, whole body in frame.' },
+    lateral_drop: { cue: 'Go straight from dumbbells to the band with no rest.', film: 'From the front at chest height, both arms in frame.' },
+    carry: { cue: 'Stand tall. No lean toward the weight.', film: 'From the front, whole body in frame.' }
+  };
+  var FILM_GENERAL = 'Prop the phone so it cannot move. Good light, no window behind you. Record one working set of 3 to 5 reps.';
+
+  function guideFor(ex) { return GUIDE[ex.id] || {}; }
+  function restFor(ex) { return ex.ramp || guideFor(ex).bar ? 150 : 75; }
+  function round5(w) { return Math.round(w / 5) * 5; }
+
+  // Warm-up sets before a barbell working weight.
+  function warmups(w) {
+    var out = [], seen = {};
+    [[0, 10], [0.5, 5], [0.7, 3], [0.85, 1]].forEach(function (r) {
+      var x = r[0] === 0 ? 45 : Math.max(45, round5(w * r[0]));
+      if (x < w && !seen[x]) { seen[x] = 1; out.push({ w: x, r: r[1] }); }
+    });
+    return out;
+  }
+  // Plates for one side of a 45 lb bar. Returns null if the weight cannot be loaded.
+  function plates(w) {
+    var side = (w - 45) / 2, out = [];
+    if (side < 0) return null;
+    [45, 35, 25, 10, 5, 2.5].forEach(function (p) { while (side >= p - 1e-9) { out.push(p); side -= p; } });
+    return side > 1e-6 ? null : out;
+  }
+  function e1rm(sets) {
+    var best = 0;
+    sets.forEach(function (s) { if (s.w > 0 && s.r > 0) { var v = s.w * (1 + s.r / 30); if (v > best) best = v; } });
+    return best;
+  }
+  function history(lifts, exId, upTo) {
+    var out = [];
+    Object.keys(lifts || {}).sort().forEach(function (d) {
+      if (upTo && d > upTo) return;
+      var sets = ((lifts[d].ex && lifts[d].ex[exId]) || []).filter(function (s) { return s && s.r > 0; });
+      if (sets.length) out.push({ date: d, sets: sets });
+    });
+    return out;
+  }
+  // Plan guardrails that have tripped as of a date. Each item: { level, text }.
+  function flags(S, date) {
+    var out = [], wk = weekNumber(date, S.start), r1 = rate(S.days, date), r0 = rate(S.days, addDays(date, -7));
+    if (wk > 2 && r1 !== null && r0 !== null && r1 > PLAN.rate.high && r0 > PLAN.rate.high) {
+      out.push({ level: 'bad', text: 'Losing more than 1.5 lb a week for two weeks. Eat 2,100 every day.' });
+    }
+    var a = weekAvg(S.days, date), b = weekAvg(S.days, addDays(date, -10));
+    if (wk > 3 && a.n >= 3 && b.n >= 3 && b.avg - a.avg < 0.2) {
+      out.push({ level: 'warn', text: 'Weight has not moved in 10 days. Add steps before cutting food.' });
+    }
+    var dropped = [];
+    Object.keys(SESSIONS).forEach(function (k) {
+      SESSIONS[k].ex.forEach(function (ex) {
+        if (!ex.step || dropped.indexOf(ex.name) !== -1) return;
+        var h = history(S.lifts, ex.id, date);
+        if (h.length < 3) return;
+        var x = e1rm(h[h.length - 1].sets), y = e1rm(h[h.length - 2].sets), z = e1rm(h[h.length - 3].sets);
+        if (x && y && z && x < y && y < z) dropped.push(ex.name);
+      });
+    });
+    if (dropped.length) out.push({ level: 'bad', text: 'Down two sessions running: ' + dropped.join(', ') + '. Eat 2,100 every day and check sleep.' });
+    return out;
+  }
+
   var DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
   function pad(n) { return n < 10 ? '0' + n : '' + n; }
@@ -144,7 +239,10 @@
       var sets = lifts[d].ex && lifts[d].ex[exId];
       if (!sets) return;
       var real = sets.filter(function (s) { return s && s.r > 0; });
-      if (real.length && (!best || d > best.date)) best = { date: d, sets: real };
+      if (real.length && (!best || d > best.date)) {
+        var rir = lifts[d].rir ? lifts[d].rir[exId] : null;
+        best = { date: d, sets: real, rir: rir === undefined ? null : rir };
+      }
     });
     return best;
   }
@@ -163,9 +261,14 @@
     var top = 0;
     last.sets.forEach(function (s) { if (s.w > top) top = s.w; });
     if (!top) return null;
+    if (ex.step && date && daysBetween(last.date, date) >= 13) {
+      var unit = ex.step < 5 ? 2.5 : 5;
+      return { weight: Math.round(top * 0.9 / unit) * unit, why: 'Back after a break: 90% of ' + top + ' lb' };
+    }
     if (isDeload(week)) return { weight: top, why: 'Deload: same weight, half the sets' };
     var work = last.sets.filter(function (s) { return s.w === top; });
     var hitAll = ex.hi && work.length >= ex.sets && work.every(function (s) { return s.r >= ex.hi; });
+    if (hitAll && ex.step && last.rir === 0) return { weight: top, why: 'All sets hit ' + ex.hi + ' but with nothing left: repeat it' };
     if (hitAll && ex.step) return { weight: top + ex.step, why: 'All sets hit ' + ex.hi + ' last time: add ' + ex.step + ' lb' };
     return { weight: top, why: 'Same as last time until every set reaches ' + (ex.hi || 'the top') };
   }
@@ -221,6 +324,7 @@
     iso: iso, parse: parse, addDays: addDays, daysBetween: daysBetween, dayKey: dayKey,
     isTrainingDay: isTrainingDay, weekNumber: weekNumber, isDeload: isDeload,
     macros: macros, dayTotals: dayTotals, lastEntry: lastEntry, targetFor: targetFor, setsFor: setsFor,
+    GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
     weekAvg: weekAvg, rate: rate, ratio: ratio, navyBf: navyBf, verdict: verdict, batch: batch, mean: mean
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
