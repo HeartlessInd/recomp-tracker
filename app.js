@@ -92,7 +92,9 @@
       '<button type="button" class="ghost" id="e-add" style="margin-top:10px">Add item</button></div>';
 
     h += '<div class="card"><h2>Totals</h2><div id="totals"></div></div>';
+    h += '<button type="button" class="ghost" id="send-today">Send to Claude</button>';
     view.innerHTML = h;
+    document.getElementById('send-today').onclick = function () { renderSend({ back: 'today' }); };
     drawExtras(); drawTotals();
 
     bindInput('f-weight', function (v) { x.weight = num(v); });
@@ -162,9 +164,9 @@
         h += '<span>' + (i + 1) + '</span><input inputmode="decimal" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' weight" data-x="' + xi + '" data-s="' + i + '" data-k="w" value="' + w + '">' +
           '<input inputmode="numeric" aria-label="' + esc(ex.name) + ' set ' + (i + 1) + ' reps" data-x="' + xi + '" data-s="' + i + '" data-k="r" value="' + (sv && sv.r ? sv.r : '') + '">';
       }
-      h += '</div></div>';
+      h += '</div><button type="button" class="ghost small" style="margin-top:10px" data-form="' + xi + '">Form check</button></div>';
     });
-    h += '</div><button type="button" id="lift-save">Save session</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave reps empty for sets you skipped.</p>';
+    h += '</div><button type="button" id="lift-save">Save session</button><button type="button" class="ghost" id="send-lift" style="margin-top:8px">Send session to Claude</button><p class="dim" style="margin-top:8px">Sets save as you type. Leave reps empty for sets you skipped.</p>';
     view.innerHTML = h;
 
     document.getElementById('ses').onchange = function () { liftDay = this.value; renderLift(); };
@@ -182,6 +184,134 @@
     }
     each('input[data-x]', function (inp) { inp.addEventListener('change', collect); });
     document.getElementById('lift-save').onclick = function () { toast(collect() ? 'Session saved' : 'Enter reps for at least one set'); };
+    document.getElementById('send-lift').onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay }); };
+    each('[data-form]', function (b) { b.onclick = function () { collect(); renderSend({ back: 'lift', session: liftDay, ex: ses.ex[+b.getAttribute('data-form')] }); }; });
+  }
+
+  /* ---------- Send to Claude ---------- */
+  function setsLine(sets) { return sets.filter(function (x) { return x && x.r > 0; }).map(function (x) { return (x.w ? x.w + 'x' : '') + x.r; }).join(', '); }
+  function sessionLines(d) {
+    var lf = S.lifts[d], out = [];
+    if (!lf) return out;
+    P.SESSIONS[lf.session].ex.forEach(function (ex) {
+      var line = setsLine(lf.ex[ex.id] || []);
+      if (line) out.push(ex.name + ': ' + line);
+    });
+    return out;
+  }
+  function todayText() {
+    var d = today(), x = day(d), type = dayType(d), t = P.dayTotals(type, x.meals, x.extra), tg = P.PLAN.targets[type], L = [];
+    L.push('RECOMP CHECK-IN, ' + d + ' (' + phaseLine(d) + '), ' + (type === 'train' ? 'training day' : 'rest day'));
+    L.push('Weight ' + (x.weight ? x.weight + ' lb' : 'not logged') + ' | Steps ' + (x.steps || 'not logged') + ' | Sleep ' + (x.sleepH === null || x.sleepH === undefined ? 'not logged' : x.sleepH + 'h ' + (x.sleepM || 0) + 'm'));
+    var eaten = P.MEALS[type].filter(function (m) { return x.meals[m.id]; }).map(function (m) { return m.name; });
+    L.push('Plan meals eaten: ' + (eaten.join('; ') || 'none yet'));
+    if (x.extra.length) L.push('Off plan: ' + x.extra.map(function (e) { return e.name + ' (' + e.p + 'P ' + e.c + 'C ' + e.f + 'F)'; }).join('; '));
+    L.push('Totals so far: ' + fmt(t.kcal, 0) + '/' + tg.kcal + ' kcal, ' + fmt(t.p) + '/' + tg.p + ' g protein, ' + fmt(t.c) + '/' + tg.c + ' g carbs, ' + fmt(t.f) + '/' + tg.f + ' g fat');
+    var sl = sessionLines(d);
+    if (sl.length) L.push('Session (' + S.lifts[d].session.toUpperCase() + '): ' + sl.join('; '));
+    return L.join('\n');
+  }
+  function formText(ex) {
+    var d = today(), wk = P.weekNumber(d, S.start), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d), L = [];
+    var now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id]) : '';
+    L.push('FORM CHECK: ' + ex.name + ', ' + d + ' (' + phaseLine(d) + ')');
+    L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + tgt.weight + ' lb' : ''));
+    if (now) L.push('Today: ' + now);
+    if (last) L.push('Last time (' + last.date + '): ' + setsLine(last.sets));
+    return L.join('\n');
+  }
+  function loadVideo(file) {
+    return new Promise(function (resolve, reject) {
+      var v = document.createElement('video'), done = false;
+      v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto';
+      var timer = setTimeout(function () { if (!done) { done = true; reject(new Error('timeout')); } }, 15000);
+      v.onloadeddata = function () { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+      v.onerror = function () { if (!done) { done = true; clearTimeout(timer); reject(new Error('video')); } };
+      v.src = URL.createObjectURL(file); v.load();
+    });
+  }
+  function seek(v, t) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { v.onseeked = null; reject(new Error('seek')); }, 6000);
+      v.onseeked = function () { clearTimeout(timer); v.onseeked = null; resolve(); };
+      v.currentTime = t;
+    });
+  }
+  // Pull evenly spaced still frames out of a video, so they can be sent as pictures.
+  function framesFromVideo(file, count) {
+    return loadVideo(file).then(function (v) {
+      var dur = v.duration, w = v.videoWidth, h = v.videoHeight;
+      if (!isFinite(dur) || !dur || !w) throw new Error('video');
+      var scale = Math.min(1, 1280 / Math.max(w, h)), cv = document.createElement('canvas');
+      cv.width = Math.round(w * scale); cv.height = Math.round(h * scale);
+      var ctx = cv.getContext('2d'), out = [], i = 0;
+      function next() {
+        if (i >= count) { URL.revokeObjectURL(v.src); return out; }
+        var t = dur * (0.06 + 0.88 * (count === 1 ? 0.5 : i / (count - 1)));
+        return seek(v, t).then(function () {
+          ctx.drawImage(v, 0, 0, cv.width, cv.height);
+          return new Promise(function (res) { cv.toBlob(res, 'image/jpeg', 0.85); });
+        }).then(function (blob) {
+          i++;
+          if (blob) out.push(new File([blob], 'frame-' + i + '.jpg', { type: 'image/jpeg' }));
+          return next();
+        });
+      }
+      return next();
+    });
+  }
+  function renderSend(o) {
+    var files = [], busy = false, base = o.ex ? formText(o.ex) : todayText();
+    var h = '<h1>' + (o.ex ? 'Form check' : 'Send to Claude') + '</h1><div class="sub">' + esc(o.ex ? o.ex.name : 'Your numbers so far today') + '</div>';
+    h += '<div class="card"><label for="q">Your question (optional)</label><textarea id="q" style="min-height:70px;font-size:16px" placeholder="' + (o.ex ? 'What should I fix?' : 'Anything you want checked') + '"></textarea></div>';
+    h += '<div class="card"><h2>Pictures or video</h2>' +
+      (o.ex ? '<p class="dim">Film from the side with your whole body and the bar in frame. A video is turned into 6 still pictures.</p>' : '<p class="dim">Optional. A video is turned into 6 still pictures.</p>') +
+      '<label for="pick">Choose from your library or camera</label><input id="pick" type="file" accept="image/*,video/*" multiple>' +
+      '<div id="thumbs" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px"></div><p class="dim" id="pstat" style="margin:8px 0 0"></p></div>';
+    h += '<div class="card"><h2>What gets sent</h2><textarea id="out" readonly aria-label="Message text"></textarea></div>';
+    h += '<button type="button" id="share">Share to Claude</button><button type="button" class="ghost" id="copyonly" style="margin-top:8px">Copy text only</button>' +
+      '<button type="button" class="ghost" id="back" style="margin-top:8px">Back</button>' +
+      '<p class="dim" style="margin-top:10px">Share opens your phone\'s share sheet. Pick Claude, then choose this project\'s chat. If Claude is not listed, use Copy text only and attach the pictures in the chat yourself.</p>';
+    view.innerHTML = h; window.scrollTo(0, 0);
+    var q = document.getElementById('q'), out = document.getElementById('out'), stat = document.getElementById('pstat'), thumbs = document.getElementById('thumbs');
+    function text() { var v = q.value.trim(); return base + (v ? '\nQuestion: ' + v : '') + (files.length ? '\nAttached: ' + files.length + ' picture' + (files.length === 1 ? '' : 's') : ''); }
+    function refresh() {
+      out.value = text(); thumbs.innerHTML = '';
+      files.forEach(function (f) {
+        var im = document.createElement('img'); im.alt = f.name; im.style.cssText = 'width:100%;border-radius:6px;display:block';
+        im.src = URL.createObjectURL(f); im.onload = function () { URL.revokeObjectURL(im.src); }; thumbs.appendChild(im);
+      });
+    }
+    q.addEventListener('input', refresh); refresh();
+    document.getElementById('pick').onchange = function () {
+      var picked = Array.prototype.slice.call(this.files || []), chain = Promise.resolve(), failed = 0;
+      if (!picked.length) return;
+      busy = true; files = []; stat.textContent = 'Preparing…';
+      picked.forEach(function (f) {
+        chain = chain.then(function () {
+          if (f.type.indexOf('video') === 0) {
+            return framesFromVideo(f, 6).then(function (fr) { files = files.concat(fr); }, function () { failed++; });
+          }
+          files.push(f);
+        });
+      });
+      chain.then(function () {
+        busy = false; files = files.slice(0, 10);
+        stat.textContent = files.length + ' picture' + (files.length === 1 ? '' : 's') + ' ready' + (failed ? '. ' + failed + ' video could not be read: send screenshots from it instead.' : '.');
+        refresh();
+      });
+    };
+    document.getElementById('share').onclick = function () {
+      if (busy) { toast('Still preparing the pictures'); return; }
+      var data = { text: text() };
+      if (files.length) data.files = files;
+      if (!navigator.share || (files.length && navigator.canShare && !navigator.canShare(data))) {
+        copyText(text(), out); toast('Sharing is not available here. Text copied: paste it in the chat and attach the pictures.'); return;
+      }
+      navigator.share(data).then(function () { toast('Shared'); }, function (e) { if (!e || e.name !== 'AbortError') copyText(text(), out); });
+    };
+    document.getElementById('copyonly').onclick = function () { copyText(text(), out); };
+    document.getElementById('back').onclick = function () { show(o.back || 'today'); };
   }
 
   /* ---------- Week ---------- */
