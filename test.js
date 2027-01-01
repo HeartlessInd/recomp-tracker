@@ -75,4 +75,11 @@ assert.deepEqual(P.platesNear(10, 2, [2.5, 1.25]), { plates: [2.5, 1.25], total:
 assert.equal(P.platesFor(10, 2, [2.5]), null); assert.equal(P.platesFor(1, 2, [2.5]), null);
 assert.deepEqual(P.parseList('2.5, 1.25 0.5'), [2.5, 1.25, 0.5]); assert.deepEqual(P.parseList(''), []);
 assert.ok(P.guideFor(P.SESSIONS.mon.ex[5]).db && P.guideFor(P.SESSIONS.tue.ex[3]).ez);
+
+// vacation: maintenance target, flags off, 90% restart for lifts not done since the break
+near(P.PLAN.targets.vac.p * 4 + P.PLAN.targets.vac.c * 4 + P.PLAN.targets.vac.f * 9, 2390, 0.01);
+fast.vacation = { on: true, since: '2027-02-01' }; assert.equal(P.flags(fast, '2027-02-07').length, 0); delete fast.vacation;
+fast.days['2027-02-01'].type = 'vac'; assert.equal(P.flags(fast, '2027-02-07').length, 0); delete fast.days['2027-02-01'].type;
+assert.equal(P.targetFor(inc, 4, hit, '2027-01-26', '2027-01-25').weight, 120);
+assert.equal(P.targetFor(inc, 4, hit, '2027-01-26', '2027-01-10').weight, 140);
 console.log('all checks passed');

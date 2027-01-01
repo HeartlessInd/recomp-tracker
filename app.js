@@ -41,9 +41,11 @@
     if (!S.days[d].extra) S.days[d].extra = [];
     return S.days[d];
   }
+  function vacOn() { return !!(S.vacation && S.vacation.on); }
   function dayType(d) {
     var x = S.days[d];
-    if (x && x.type) return x.type;
+    if (d === today() && vacOn()) return 'vac';
+    if (x && x.type && !(x.type === 'vac' && d === today())) return x.type;
     return P.isTrainingDay(d) ? 'train' : 'rest';
   }
   function phaseLine(d) {
@@ -52,6 +54,7 @@
     var s = 'Week ' + w + ' of the cut';
     if (w <= 3) s += ' · ramp-back';
     if (P.isDeload(w)) s += ' · deload week';
+    if (vacOn() && d === today()) s += ' · vacation mode';
     return s;
   }
 
@@ -87,6 +90,8 @@
     return '';
   }
 
+  function suppList() { return String(S.supps === undefined ? 'Creatine' : S.supps).split(',').map(function (t) { return t.trim(); }).filter(Boolean); }
+  function doBackup(box) { S.lastBackup = today(); save(); copyText(JSON.stringify(S), box); }
   function flagsHtml(d) {
     return P.flags(S, d).map(function (f) { return '<div class="card flag ' + f.level + '">' + esc(f.text) + '</div>'; }).join('');
   }
@@ -98,9 +103,18 @@
     h += flagsHtml(d);
     if (memoryOnly) h += '<div class="card bad">This phone is not saving data. Add the app to your Home Screen and open it from there.</div>';
 
-    h += '<div class="card"><h2>Day type</h2><div class="row">' +
-      '<button type="button" class="' + (type === 'train' ? '' : 'ghost') + '" data-type="train">Training · 2,100</button>' +
-      '<button type="button" class="' + (type === 'rest' ? '' : 'ghost') + '" data-type="rest">Rest · 1,950</button></div></div>';
+    var hasData = Object.keys(S.days).length > 3 || Object.keys(S.lifts).length > 0;
+    if (hasData && (!S.lastBackup || P.daysBetween(S.lastBackup, d) >= 7)) {
+      h += '<div class="card flag"><p>' + (S.lastBackup ? 'Last backup was ' + P.daysBetween(S.lastBackup, d) + ' days ago.' : 'You have not backed up yet.') + ' Your data lives only on this phone.</p><button type="button" class="ghost" id="nudge-backup">Copy backup now</button></div>';
+    }
+    if (type === 'vac') {
+      if (x.type !== 'vac') { x.type = 'vac'; save(); }
+      h += '<div class="card flag"><b>Vacation mode</b><p style="margin:6px 0 0">Maintenance: about 2,390 kcal. Protein first, keep walking, two band or bodyweight sessions if convenient. Switch it off in More when you are home.</p></div>';
+    } else {
+      h += '<div class="card"><h2>Day type</h2><div class="row">' +
+        '<button type="button" class="' + (type === 'train' ? '' : 'ghost') + '" data-type="train">Training · 2,100</button>' +
+        '<button type="button" class="' + (type === 'rest' ? '' : 'ghost') + '" data-type="rest">Rest · 1,950</button></div></div>';
+    }
 
     h += '<div class="card"><h2>Body</h2><div class="row">' +
       '<div><label for="f-weight">Weight (lb)</label><input id="f-weight" inputmode="decimal" value="' + (x.weight || '') + '"></div>' +
@@ -121,6 +135,16 @@
     }
     h += '</div>';
 
+    var supps = suppList();
+    if (supps.length) {
+      if (!x.supps) x.supps = {};
+      h += '<div class="card"><h2>Supplements</h2>';
+      supps.forEach(function (n, i) {
+        var on = !!x.supps[n], note = /^creatine$/i.test(n) ? (P.weekNumber(d, S.start) <= 1 ? '20 g today, in four 5 g doses' : '10 g') : '';
+        h += '<div class="meal"><button type="button" class="tick' + (on ? ' on' : '') + '" data-supp="' + i + '" aria-pressed="' + on + '" aria-label="' + esc(n) + '">✓</button><div><b>' + esc(n) + '</b>' + (note ? '<small>' + note + '</small>' : '') + '</div></div>';
+      });
+      h += '</div>';
+    }
     h += '<div class="card"><h2>Off plan</h2><div id="extras"></div>' +
       '<label for="e-name">Food</label><input id="e-name" placeholder="What you ate">' +
       '<div class="row" style="margin-top:8px"><div><label for="e-p">Protein g</label><input id="e-p" inputmode="decimal"></div>' +
@@ -139,6 +163,14 @@
     bindInput('f-sh', function (v) { x.sleepH = num(v); });
     bindInput('f-sm', function (v) { x.sleepM = num(v); });
     each('[data-type]', function (b) { b.onclick = function () { x.type = b.getAttribute('data-type'); save(); renderToday(); }; });
+    each('[data-supp]', function (b) {
+      b.onclick = function () {
+        var n = supps[+b.getAttribute('data-supp')]; x.supps[n] = !x.supps[n]; save();
+        b.className = 'tick' + (x.supps[n] ? ' on' : ''); b.setAttribute('aria-pressed', !!x.supps[n]);
+      };
+    });
+    var nb = document.getElementById('nudge-backup');
+    if (nb) nb.onclick = function () { doBackup(null); renderToday(); };
     each('[data-meal]', function (b) {
       b.onclick = function () {
         var id = b.getAttribute('data-meal'); x.meals[id] = !x.meals[id]; save();
@@ -189,7 +221,7 @@
     if (wk >= 1 && wk <= 3) h += '<p class="dim" style="margin:10px 0 0">Warm up first, then every working set at the target weight. Stop about three reps short of failure.</p>';
     h += '</div><div class="card">';
     ses.ex.forEach(function (ex, xi) {
-      var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d);
+      var n = P.setsFor(ex, wk), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d);
       var range = ex.lo ? (ex.lo === ex.hi ? ex.lo : ex.lo + '–' + ex.hi) + ' reps' : '';
       h += '<div class="ex"><h3>' + esc(ex.name) + '</h3><div class="dim">' + n + ' sets' + (range ? ' × ' + range : '') + (ex.note ? ' · ' + esc(ex.note) : '') + '</div>';
       var unit = unitOf(ex), sv0 = saved && saved.ex[ex.id] && saved.ex[ex.id][0];
@@ -290,7 +322,7 @@
     return L.join('\n');
   }
   function formText(ex) {
-    var d = today(), wk = P.weekNumber(d, S.start), tgt = P.targetFor(ex, wk, S.lifts, d), last = P.lastEntry(S.lifts, ex.id, d), L = [];
+    var d = today(), wk = P.weekNumber(d, S.start), tgt = P.targetFor(ex, wk, S.lifts, d, S.breakEnd), last = P.lastEntry(S.lifts, ex.id, d), L = [];
     var unit = unitOf(ex), now = S.lifts[d] && S.lifts[d].ex[ex.id] ? setsLine(S.lifts[d].ex[ex.id], unit) : '';
     L.push('FORM CHECK: ' + ex.name + ', ' + d + ' (' + phaseLine(d) + ')');
     L.push('Plan: ' + P.setsFor(ex, wk) + ' sets' + (ex.lo ? ' x ' + ex.lo + '-' + ex.hi + ' reps' : '') + (tgt ? ', target ' + toDisp(tgt.weight, unit, true) + ' ' + unit : ''));
@@ -438,6 +470,35 @@
     s += '<text x="34" y="' + (H - 2) + '" fill="#a39e92" font-size="10">6 weeks ago</text><text x="' + (W - 8) + '" y="' + (H - 2) + '" fill="#a39e92" font-size="10" text-anchor="end">today</text></svg>';
     return s;
   }
+  function lineChart(pts, label, fmtv) {
+    var lo = Math.min.apply(null, pts.map(function (p) { return p.v; })), hi = Math.max.apply(null, pts.map(function (p) { return p.v; }));
+    var padv = (hi - lo) * 0.15 || Math.abs(hi) * 0.02 || 1; lo -= padv; hi += padv;
+    var W = 320, H = 110, n = pts.length, X = function (i) { return 40 + (n === 1 ? 0.5 : i / (n - 1)) * (W - 50); }, Y = function (v) { return 8 + (hi - v) / (hi - lo) * (H - 28); };
+    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + label + '">';
+    [hi, lo].forEach(function (v) { s += '<line x1="40" x2="' + (W - 8) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#2e3138"/><text x="0" y="' + (Y(v) + 4) + '" fill="#a39e92" font-size="10">' + fmtv(v) + '</text>'; });
+    s += '<path d="' + pts.map(function (p, i) { return (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join(' ') + '" fill="none" stroke="#b8492f" stroke-width="2"/>';
+    pts.forEach(function (p, i) { s += '<circle cx="' + X(i) + '" cy="' + Y(p.v) + '" r="2.6" fill="#efece5"/>'; });
+    s += '<text x="40" y="' + (H - 2) + '" fill="#a39e92" font-size="10">' + pts[0].d.slice(5) + '</text><text x="' + (W - 8) + '" y="' + (H - 2) + '" fill="#a39e92" font-size="10" text-anchor="end">' + pts[n - 1].d.slice(5) + '</text></svg>';
+    return s;
+  }
+  function tapeTrend() {
+    var ks = Object.keys(S.checks).sort(), waist = [], rat = [], rows = '';
+    ks.forEach(function (k) {
+      var v = S.checks[k], r = P.ratio(v.shoulders, v.waist);
+      if (v.waist > 0) waist.push({ d: k, v: +v.waist });
+      if (r) rat.push({ d: k, v: r });
+    });
+    if (!ks.length) return '<p class="dim">Your waist and ratio history appears here after the first check-in.</p>';
+    ks.slice(-6).reverse().forEach(function (k) {
+      var v = S.checks[k];
+      rows += '<tr><td>' + esc(k.slice(5)) + '</td><td>' + fmt(v.waist) + '</td><td>' + fmt(v.navel) + '</td><td>' + fmt(v.shoulders) + '</td><td>' + fmt(P.ratio(v.shoulders, v.waist), 3) + '</td></tr>';
+    });
+    var h = '';
+    if (waist.length >= 2) h += '<p class="dim" style="margin-bottom:4px">Narrowest waist (in). Goal 30 to 30.5.</p>' + lineChart(waist, 'Narrowest waist over time', function (v) { return v.toFixed(1); });
+    if (rat.length >= 2) h += '<p class="dim" style="margin:10px 0 4px">Shoulder to waist ratio. Goal 1.618.</p>' + lineChart(rat, 'Shoulder to waist ratio over time', function (v) { return v.toFixed(2); });
+    if (waist.length < 2) h += '<p class="dim">Charts appear after two check-ins.</p>';
+    return h + '<table style="margin-top:10px"><tr><th>Date</th><th>Waist</th><th>Navel</th><th>Shldr</th><th>Ratio</th></tr>' + rows + '</table>';
+  }
   function summaryText() {
     var d = today(), st = weekStats(d), r = P.rate(S.days, d), lc = lastCheck(), L = [];
     L.push('RECOMP WEEKLY LOG, week ending ' + d + ' (' + phaseLine(d) + ')');
@@ -449,6 +510,13 @@
       var v = lc.v, ra = P.ratio(v.shoulders, v.waist), bf = P.navyBf(v.navel, v.neck || P.PLAN.neckIn, P.PLAN.heightIn);
       L.push('Tape (' + lc.date + '): waist ' + fmt(v.waist) + ', navel ' + fmt(v.navel) + ', shoulders ' + fmt(v.shoulders) + ', ratio ' + fmt(ra, 3) + ', tape body fat ' + fmt(bf) + '%');
     } else L.push('Tape: no check-in yet');
+    var sup = suppList(), vacDays = 0;
+    if (sup.length) L.push('Supplements (days ticked of 7): ' + sup.map(function (n) {
+      var c = 0; for (var j = 0; j < 7; j++) { var e0 = S.days[P.addDays(d, -j)]; if (e0 && e0.supps && e0.supps[n]) c++; }
+      return n + ' ' + c;
+    }).join(', '));
+    for (var j2 = 0; j2 < 7; j2++) { var e1 = S.days[P.addDays(d, -j2)]; if (e1 && e1.type === 'vac') vacDays++; }
+    if (vacDays) L.push('Vacation mode days this week: ' + vacDays + ' (maintenance calories, flags paused)');
     L.push('Sessions logged: ' + st.sessions);
     for (var i = 6; i >= 0; i--) {
       var dd = P.addDays(d, -i), lf = S.lifts[dd];
@@ -482,6 +550,7 @@
       '<div class="row" style="margin-top:10px"><div><label for="c-sh">Shoulders (in)</label><input id="c-sh" inputmode="decimal" value="' + (cur.shoulders || '') + '"></div>' +
       '<div><label for="c-neck">Neck (in)</label><input id="c-neck" inputmode="decimal" value="' + (cur.neck || (lc && lc.v.neck) || P.PLAN.neckIn) + '"></div></div>' +
       '<button type="button" id="c-save" style="margin-top:12px">Save check-in</button><div id="c-out" style="margin-top:12px"></div></div>';
+    h += '<div class="card"><h2>Tape trend</h2>' + tapeTrend() + '</div>';
     h += '<div class="card"><h2>Send to Claude</h2><p class="dim">Copies this week\'s numbers. Paste them into your project chat for a review.</p><button type="button" id="copy">Copy week for Claude</button><textarea id="sum" readonly aria-label="Weekly summary" style="margin-top:10px"></textarea></div>';
     view.innerHTML = h;
     document.getElementById('sum').value = summaryText();
@@ -540,6 +609,10 @@
       '<tr><td>Calories</td><td>2,100 training · 1,950 rest</td></tr><tr><td>Protein</td><td>170 g or more</td></tr><tr><td>Fat</td><td>80 g or more</td></tr>' +
       '<tr><td>Carbs</td><td>137.5–175 g</td></tr><tr><td>Steps</td><td>10,000 floor · 12,000 target</td></tr><tr><td>Deloads</td><td>Weeks 6 and 12</td></tr></table></div>';
     h += '<div class="card"><h2>Rules</h2><ol><li>Losing more than 1.5 lb a week for two weeks after week 2: eat 2,100 every day.</li><li>Lifts dropping two sessions running: eat 2,100 every day.</li><li>Stalled more than 10 days: add steps before cutting food.</li><li>Minimum week: Monday, Tuesday and Thursday sessions.</li><li>After any break: first scheduled day back, at 90% of your last weights.</li></ol></div>';
+    var vo = vacOn();
+    h += '<div class="card"><h2>Vacation mode</h2><p class="dim">Sets maintenance calories and pauses the warning flags. When you switch it off after 5 or more days, lifts restart at 90%.</p>' +
+      '<button type="button" class="' + (vo ? '' : 'ghost') + '" id="vac">' + (vo ? 'On since ' + esc(S.vacation.since) + ' · switch off' : 'Switch on') + '</button></div>';
+    h += '<div class="card"><label for="s-supps">Daily supplement ticks, separated by commas</label><input id="s-supps" value="' + esc(S.supps === undefined ? 'Creatine' : S.supps) + '"><p class="dim" style="margin:8px 0 0">Leave empty to hide the list on Today.</p></div>';
     var e = S.equip;
     h += '<div class="card"><h2>Equipment</h2><p class="dim">Used for the loading guide under each lift.</p>' +
       '<div class="row"><div><label for="q-bar">Barbell (lb)</label><input id="q-bar" inputmode="decimal" value="' + (e.bar || '') + '"></div>' +
@@ -554,13 +627,24 @@
       '<button type="button" class="ghost" id="b-restore" style="margin-top:8px">Restore from pasted backup</button></div>';
     h += '<div class="card"><h2>Erase</h2><button type="button" class="ghost" id="erase">Erase all data on this phone</button><div id="erase2" style="display:none;margin-top:8px"><p class="bad">This cannot be undone.</p><button type="button" id="erase-yes">Yes, erase everything</button></div></div>';
     view.innerHTML = h;
+    document.getElementById('vac').onclick = function () {
+      var d = today();
+      if (vacOn()) {
+        var len = P.daysBetween(S.vacation.since, d);
+        if (len >= 5) S.breakEnd = d;
+        if (S.days[d] && S.days[d].type === 'vac') delete S.days[d].type;
+        S.vacation = { on: false }; save(); toast(len >= 5 ? 'Vacation off. Lifts restart at 90%.' : 'Vacation off.');
+      } else { S.vacation = { on: true, since: d }; save(); toast('Vacation mode on'); }
+      renderMore();
+    };
+    bindInput('s-supps', function (v) { S.supps = v; });
     bindInput('q-bar', function (v) { S.equip.bar = num(v); });
     bindInput('q-ez', function (v) { S.equip.ez = num(v); });
     bindInput('q-bp', function (v) { S.equip.barPlates = v; });
     bindInput('q-dh', function (v) { S.equip.dbHandle = num(v); });
     bindInput('q-dp', function (v) { S.equip.dbPlates = v; });
     document.getElementById('s-start').onchange = function () { if (this.value) { S.start = this.value; save(); toast('Start date saved'); } };
-    document.getElementById('b-copy').onclick = function () { copyText(JSON.stringify(S), document.getElementById('b-in')); };
+    document.getElementById('b-copy').onclick = function () { doBackup(document.getElementById('b-in')); };
     document.getElementById('b-restore').onclick = function () {
       try {
         var d = JSON.parse(document.getElementById('b-in').value);
@@ -584,7 +668,7 @@
     function manual() {
       if (fallback) { fallback.value = text; fallback.removeAttribute('readonly'); fallback.focus(); fallback.select(); try { fallback.setSelectionRange(0, text.length); } catch (e) {} }
       var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
-      toast(ok ? 'Copied' : 'Select the text in the box and copy it');
+      toast(ok ? 'Copied' : fallback ? 'Select the text in the box and copy it' : 'Could not copy here. Use Backup in More.');
     }
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () { toast('Copied'); }, manual);

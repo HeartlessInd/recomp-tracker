@@ -9,7 +9,8 @@
     neckIn: 16.0,
     targets: {
       train: { kcal: 2100, p: 170, f: 80, c: 175 },
-      rest: { kcal: 1950, p: 170, f: 80, c: 137.5 }
+      rest: { kcal: 1950, p: 170, f: 80, c: 137.5 },
+      vac: { kcal: 2390, p: 170, f: 80, c: 247.5 }
     },
     stepsFloor: 10000,
     stepsTarget: 12000,
@@ -43,6 +44,8 @@
       { id: 'm4', time: '6:30 pm', name: 'Chili or BBQ beef, rice, olive oil', items: { beef: 1, rice: 1, oil: 1 } }
     ]
   };
+
+  MEALS.vac = MEALS.train;
 
   // ramp: week 1, week 2, week 3 weights. step: pounds added when the top of the range is reached.
   var SESSIONS = {
@@ -184,11 +187,15 @@
   // Plan guardrails that have tripped as of a date. Each item: { level, text }.
   function flags(S, date) {
     var out = [], wk = weekNumber(date, S.start), r1 = rate(S.days, date), r0 = rate(S.days, addDays(date, -7));
+    if (S.vacation && S.vacation.on) return out;
+    var recentVac = false;
+    for (var v = 0; v < 21; v++) { var dv = S.days[addDays(date, -v)]; if (dv && dv.type === 'vac') recentVac = true; }
+    if (recentVac) { r1 = null; r0 = null; }
     if (wk > 2 && r1 !== null && r0 !== null && r1 > PLAN.rate.high && r0 > PLAN.rate.high) {
       out.push({ level: 'bad', text: 'Losing more than 1.5 lb a week for two weeks. Eat 2,100 every day.' });
     }
     var a = weekAvg(S.days, date), b = weekAvg(S.days, addDays(date, -10));
-    if (wk > 3 && a.n >= 3 && b.n >= 3 && b.avg - a.avg < 0.2) {
+    if (!recentVac && wk > 3 && a.n >= 3 && b.n >= 3 && b.avg - a.avg < 0.2) {
       out.push({ level: 'warn', text: 'Weight has not moved in 10 days. Add steps before cutting food.' });
     }
     var dropped = [];
@@ -265,7 +272,8 @@
   }
 
   // Weight to load today. Returns { weight, why } or null when the exercise has no tracked load.
-  function targetFor(ex, week, lifts, date) {
+  // breakEnd: the date vacation mode was switched off, if the break was long enough to need a restart.
+  function targetFor(ex, week, lifts, date, breakEnd) {
     var last = lastEntry(lifts, ex.id, date);
     if (ex.ramp && week < 1) return { weight: ex.ramp[0], why: 'Week 1 starting weight' };
     if (ex.ramp && week <= 3) {
@@ -278,7 +286,7 @@
     var top = 0;
     last.sets.forEach(function (s) { if (s.w > top) top = s.w; });
     if (!top) return null;
-    if (ex.step && date && daysBetween(last.date, date) >= 13) {
+    if (ex.step && date && (daysBetween(last.date, date) >= 13 || (breakEnd && last.date < breakEnd))) {
       var unit = ex.step < 5 ? 2.5 : 5;
       return { weight: Math.round(top * 0.9 / unit) * unit, why: 'Back after a break: 90% of ' + top + ' lb' };
     }
