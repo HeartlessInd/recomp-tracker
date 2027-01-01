@@ -47,6 +47,48 @@
 
   MEALS.vac = MEALS.train;
 
+  // Food values the user can override: per 100 g raw or dry, per item, and raw grams per day.
+  var FOOD_DEFAULTS = {
+    per100: { beef: [20, 0, 10], thigh: [18.6, 0, 7.9], rice: [7.13, 79.95, 0.66] },
+    raw: { beef: 385, thigh: 320, rice: 165 },
+    unit: { oil: [0, 0, 13.5], scoop: [21, 2, 1], banana: [1.29, 26.95, 0.39], cake: [1, 7, 0] },
+    oil: { m1: 0, m4: 1 }
+  };
+  function foodConfig(custom) {
+    var c = custom || {}, out = { per100: {}, raw: {}, unit: {}, oil: {} };
+    function triple(v, d) { return v && v.length === 3 && v.every(function (n) { return typeof n === 'number' && n >= 0; }) ? v : d; }
+    ['beef', 'thigh', 'rice'].forEach(function (k) {
+      out.per100[k] = triple(c.per100 && c.per100[k], FOOD_DEFAULTS.per100[k]);
+      out.raw[k] = c.raw && c.raw[k] > 0 ? c.raw[k] : FOOD_DEFAULTS.raw[k];
+    });
+    ['oil', 'scoop', 'banana', 'cake'].forEach(function (k) { out.unit[k] = triple(c.unit && c.unit[k], FOOD_DEFAULTS.unit[k]); });
+    ['m1', 'm4'].forEach(function (k) { out.oil[k] = c.oil && c.oil[k] >= 0 ? c.oil[k] : FOOD_DEFAULTS.oil[k]; });
+    return out;
+  }
+  // Apply food values to the plan. Call with nothing for the defaults.
+  function setFood(custom) {
+    var f = foodConfig(custom);
+    ['beef', 'thigh', 'rice'].forEach(function (k) {
+      var g = f.raw[k] / PLAN.portionsPerDay[k];
+      PLAN.rawPerDay[k] = f.raw[k];
+      PLAN.foods[k] = f.per100[k].map(function (v) { return v * g / 100; });
+    });
+    ['oil', 'scoop', 'banana', 'cake'].forEach(function (k) { PLAN.foods[k] = f.unit[k]; });
+    function beefMeal(id, time, label, n) {
+      var items = { beef: 1, rice: 1 }; if (n > 0) items.oil = n;
+      return { id: id, time: time, name: label + ', rice' + (n > 0 ? ', ' + (n === 1 ? '1 tbsp' : n + ' tbsp') + ' olive oil' : ''), items: items };
+    }
+    function build(snack) {
+      return [beefMeal('m1', '5:00 am', 'Taco beef', f.oil.m1), { id: 'm2', time: '11:00 am', name: 'Chicken thigh, rice', items: { thigh: 1, rice: 1 } }, snack, beefMeal('m4', '6:30 pm', 'Chili or BBQ beef', f.oil.m4)];
+    }
+    var tr = build({ id: 'm3', time: '3:30 pm', name: 'Protein scoop, banana, 2 rice cakes', items: { scoop: 1, banana: 1, cake: 2 } });
+    var re = build({ id: 'm3', time: '3:30 pm', name: 'Protein scoop, 1 rice cake', items: { scoop: 1, cake: 1 } });
+    MEALS.train.length = 0; tr.forEach(function (m) { MEALS.train.push(m); });
+    MEALS.rest.length = 0; re.forEach(function (m) { MEALS.rest.push(m); });
+    return f;
+  }
+  setFood(null);
+
   // ramp: week 1, week 2, week 3 weights. step: pounds added when the top of the range is reached.
   var SESSIONS = {
     mon: { name: 'Monday: chest, side delts', ex: [
@@ -414,7 +456,8 @@
     ['beef', 'thigh', 'rice'].forEach(function (k) {
       out[k] = { raw: PLAN.rawPerDay[k] * days, portions: PLAN.portionsPerDay[k] * days };
     });
-    out.oilTbsp = 2 * days;
+    var oilPer = 0; MEALS.train.forEach(function (m) { oilPer += m.items.oil || 0; });
+    out.oilTbsp = oilPer * days;
     return out;
   }
 
@@ -424,6 +467,7 @@
     isTrainingDay: isTrainingDay, weekNumber: weekNumber, isDeload: isDeload,
     macros: macros, dayTotals: dayTotals, lastEntry: lastEntry, targetFor: targetFor, setsFor: setsFor,
     kindOf: kindOf, holdFor: holdFor, splitHold: splitHold, exList: exList, exAll: exAll, overall: overall, topSet: topSet,
+    FOOD_DEFAULTS: FOOD_DEFAULTS, foodConfig: foodConfig, setFood: setFood,
     KG: KG, platesFor: platesFor, platesNear: platesNear, parseList: parseList,
     GUIDE: GUIDE, FILM_GENERAL: FILM_GENERAL, guideFor: guideFor, restFor: restFor, warmups: warmups, plates: plates, flags: flags, history: history,
     YIELD: YIELD, portionTarget: portionTarget, calibrate: calibrate,

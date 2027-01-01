@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var P = window.Plan;
-  var KEY = 'recomp.v1', VERSION = 11;
+  var KEY = 'recomp.v1', VERSION = 12;
   var view = document.getElementById('view');
   var toastEl = document.getElementById('toast');
   var tab = 'today';
@@ -20,6 +20,7 @@
     } catch (e) { memoryOnly = true; return blank(); }
   }
   var S = load();
+  P.setFood(S.food);
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); memoryOnly = false; }
     catch (e) { memoryOnly = true; toast('Could not save on this phone. Use Backup in More.'); }
@@ -816,6 +817,30 @@
     h += '<div class="card"><h2>Vacation mode</h2><p class="dim">Sets maintenance calories and pauses the warning flags. When you switch it off after 5 or more days, lifts restart at 90%.</p>' +
       '<button type="button" class="' + (vo ? '' : 'ghost') + '" id="vac">' + (vo ? 'On since ' + esc(S.vacation.since) + ' · switch off' : 'Switch on') + '</button></div>';
     h += '<div class="card"><label for="s-supps">Daily supplements</label><textarea id="s-supps" style="font-size:15px;min-height:130px">' + esc(S.supps === undefined ? 'Creatine' : S.supps) + '</textarea><p class="dim" style="margin:8px 0 0">One time of day per line, like: 5:00 am = Creatine, Zinc 25 mg. A time that matches a meal also shows under that meal. Leave empty to hide the list.</p></div>';
+    var fc = P.foodConfig(S.food), fl = (S.food && S.food.label) || {};
+    var FN = { beef: 'Ground beef, raw', thigh: 'Chicken thigh, raw', rice: 'Rice, dry' };
+    h += '<div class="card"><h2>Food values</h2><p class="dim">Type in what your package label says. Leave a food alone to keep the plan\'s figure. Butcher beef with no label: 90% lean is about 20 protein and 10 fat per 100 g; 87% is about 18 and 13.</p>';
+    ['beef', 'thigh', 'rice'].forEach(function (k) {
+      var L = fl[k] || { g: 100, p: fc.per100[k][0], c: fc.per100[k][1], f: fc.per100[k][2] };
+      h += '<div class="grp" style="margin-top:14px">' + FN[k] + '</div>' +
+        '<div class="row" style="margin-top:6px"><div><label for="fv-' + k + '-g">Serving (g)</label><input id="fv-' + k + '-g" inputmode="decimal" value="' + trim(L.g) + '"></div>' +
+        '<div><label for="fv-' + k + '-p">Protein</label><input id="fv-' + k + '-p" inputmode="decimal" value="' + trim(L.p) + '"></div>' +
+        '<div><label for="fv-' + k + '-c">Carbs</label><input id="fv-' + k + '-c" inputmode="decimal" value="' + trim(L.c) + '"></div>' +
+        '<div><label for="fv-' + k + '-f">Fat</label><input id="fv-' + k + '-f" inputmode="decimal" value="' + trim(L.f) + '"></div></div>' +
+        '<label for="fr-' + k + '" style="margin-top:8px">' + (k === 'rice' ? 'Dry' : 'Raw') + ' grams per day</label><input id="fr-' + k + '" inputmode="decimal" value="' + trim(fc.raw[k]) + '">';
+    });
+    [['scoop', 'Protein powder, 1 scoop'], ['cake', 'Rice cake, 1 cake']].forEach(function (r) {
+      var u = fc.unit[r[0]];
+      h += '<div class="grp" style="margin-top:14px">' + r[1] + '</div><div class="row" style="margin-top:6px">' +
+        '<div><label for="fu-' + r[0] + '-p">Protein</label><input id="fu-' + r[0] + '-p" inputmode="decimal" value="' + trim(u[0]) + '"></div>' +
+        '<div><label for="fu-' + r[0] + '-c">Carbs</label><input id="fu-' + r[0] + '-c" inputmode="decimal" value="' + trim(u[1]) + '"></div>' +
+        '<div><label for="fu-' + r[0] + '-f">Fat</label><input id="fu-' + r[0] + '-f" inputmode="decimal" value="' + trim(u[2]) + '"></div></div>';
+    });
+    h += '<div class="grp" style="margin-top:14px">Olive oil, tablespoons</div><div class="row" style="margin-top:6px">' +
+      '<div><label for="fo-m1">With breakfast</label><input id="fo-m1" inputmode="numeric" value="' + fc.oil.m1 + '"></div>' +
+      '<div><label for="fo-m4">With dinner</label><input id="fo-m4" inputmode="numeric" value="' + fc.oil.m4 + '"></div></div>' +
+      '<div id="food-out" class="plates" style="margin-top:14px"></div>' +
+      '<button type="button" class="ghost" id="food-reset" style="margin-top:8px">Reset to plan figures</button></div>';
     var e = S.equip;
     h += '<div class="card"><h2>Equipment</h2><p class="dim">Used for the loading guide under each lift.</p>' +
       '<div class="row"><div><label for="q-bar">Barbell (lb)</label><input id="q-bar" inputmode="decimal" value="' + (e.bar || '') + '"></div>' +
@@ -841,6 +866,29 @@
       renderMore();
     };
     bindInput('s-supps', function (v) { S.supps = v; });
+    function foodOut() {
+      var all = { m1: 1, m2: 1, m3: 1, m4: 1 }, a = P.dayTotals('train', all, []), b = P.dayTotals('rest', all, []), t = P.PLAN.targets;
+      function line(name, x, g) { return name + ': ' + fmt(x.kcal, 0) + ' kcal · ' + fmt(x.p) + ' P · ' + fmt(x.c) + ' C · ' + fmt(x.f) + ' F (target ' + g.kcal + ', ' + g.p + ' P, ' + g.f + ' F)'; }
+      document.getElementById('food-out').innerHTML = '<div>' + esc(line('Training day', a, t.train)) + '</div><div style="color:var(--ink);font-weight:400;margin-top:4px">' + esc(line('Rest day', b, t.rest)) + '</div>';
+    }
+    function foodRead() {
+      if (!S.food) S.food = {};
+      var F = S.food; F.label = F.label || {}; F.per100 = F.per100 || {}; F.raw = F.raw || {}; F.unit = F.unit || {}; F.oil = F.oil || {};
+      ['beef', 'thigh', 'rice'].forEach(function (k) {
+        var g = num(document.getElementById('fv-' + k + '-g').value), pp = num(document.getElementById('fv-' + k + '-p').value), cc = num(document.getElementById('fv-' + k + '-c').value), ff = num(document.getElementById('fv-' + k + '-f').value), raw = num(document.getElementById('fr-' + k).value);
+        if (g > 0 && pp !== null && cc !== null && ff !== null && pp >= 0 && cc >= 0 && ff >= 0) { F.label[k] = { g: g, p: pp, c: cc, f: ff }; F.per100[k] = [pp * 100 / g, cc * 100 / g, ff * 100 / g]; }
+        if (raw > 0) F.raw[k] = raw;
+      });
+      ['scoop', 'cake'].forEach(function (k) {
+        var pp = num(document.getElementById('fu-' + k + '-p').value), cc = num(document.getElementById('fu-' + k + '-c').value), ff = num(document.getElementById('fu-' + k + '-f').value);
+        if (pp !== null && cc !== null && ff !== null && pp >= 0 && cc >= 0 && ff >= 0) F.unit[k] = [pp, cc, ff];
+      });
+      ['m1', 'm4'].forEach(function (k) { var n = num(document.getElementById('fo-' + k).value); if (n !== null && n >= 0 && n <= 4) F.oil[k] = n; });
+      P.setFood(F); save(); foodOut();
+    }
+    each('[id^="fv-"],[id^="fr-"],[id^="fu-"],[id^="fo-"]', function (el) { el.addEventListener('input', foodRead); });
+    document.getElementById('food-reset').onclick = function () { delete S.food; P.setFood(null); save(); toast('Food values reset'); renderMore(); };
+    foodOut();
     bindInput('q-bar', function (v) { S.equip.bar = num(v); });
     bindInput('q-ez', function (v) { S.equip.ez = num(v); });
     bindInput('q-bp', function (v) { S.equip.barPlates = v; });
@@ -853,11 +901,11 @@
         var d = JSON.parse(document.getElementById('b-in').value);
         if (!d || typeof d !== 'object' || !d.days || !d.lifts) throw new Error('bad');
         var b = blank(), k; for (k in b) if (d[k] === undefined) d[k] = b[k];
-        S = d; save(); toast('Backup restored');
+        S = d; P.setFood(S.food); save(); toast('Backup restored');
       } catch (e) { toast('That is not a valid backup'); }
     };
     document.getElementById('erase').onclick = function () { document.getElementById('erase2').style.display = 'block'; };
-    document.getElementById('erase-yes').onclick = function () { S = blank(); save(); toast('Erased'); renderMore(); };
+    document.getElementById('erase-yes').onclick = function () { S = blank(); P.setFood(null); save(); toast('Erased'); renderMore(); };
   }
 
   /* ---------- helpers ---------- */

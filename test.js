@@ -3,8 +3,8 @@ function near(a, b, t) { assert.ok(Math.abs(a - b) <= (t || 0.06), a + ' vs ' + 
 // daily totals match the saved plan
 var all = { m1: 1, m2: 1, m3: 1, m4: 1 };
 var tr = P.dayTotals('train', all, []), re = P.dayTotals('rest', all, []);
-near(tr.p, 170.06); near(tr.c, 174.86); near(tr.f, 79.92); near(tr.kcal, 2099, 1);
-near(re.p, 167.77); near(re.c, 140.91); near(re.f, 79.53); near(re.kcal, 1950.5, 1);
+near(tr.p, 172.57); near(tr.c, 174.87); near(tr.f, 79.76); near(tr.kcal, 2107.6, 1);
+near(re.p, 170.28); near(re.c, 140.92); near(re.f, 79.37); near(re.kcal, 1959.1, 1);
 // off-plan item adds in
 near(P.dayTotals('train', {}, [{ p: 10, c: 20, f: 5 }]).kcal, 165);
 // calendar
@@ -38,7 +38,7 @@ assert.equal(P.rate({ '2027-01-17': { weight: 170 } }, '2027-01-17'), null);
 // tape
 near(P.ratio(48.5, 32.5), 1.4923, 0.001); near(P.navyBf(34, 16, 71), 15.06, 0.02);
 // batch
-var b = P.batch(7); assert.equal(b.beef.raw, 2695); assert.equal(b.beef.portions, 14); assert.equal(b.thigh.raw, 2030); assert.equal(b.rice.raw, 1155); assert.equal(b.rice.portions, 21);
+var b = P.batch(7); assert.equal(b.beef.raw, 2695); assert.equal(b.beef.portions, 14); assert.equal(b.thigh.raw, 2240); assert.equal(b.oilTbsp, 7); assert.equal(b.rice.raw, 1155); assert.equal(b.rice.portions, 21);
 
 // every exercise has a cue and filming note
 Object.keys(P.SESSIONS).forEach(function (k) { P.exAll(k).forEach(function (ex) { var g = P.guideFor(ex); assert.ok(g.cue && g.film, 'guide missing for ' + ex.id); }); });
@@ -107,8 +107,16 @@ assert.equal(P.targetFor(satC[6], 4, {}, '2027-01-16'), null);
 assert.equal(P.flags({ start: '2027-01-04', days: {}, lifts: { '2027-01-09': cl['2027-01-09'], '2027-01-16': cl['2027-01-09'], '2027-01-23': cl['2027-01-09'] } }, '2027-01-23').length, 0);
 
 // portion targets and calibration
-near(P.portionTarget('beef', 7), 138.6, 0.01); near(P.portionTarget('thigh', 7), 217.5, 0.01); near(P.portionTarget('rice', 7), 156.2, 0.01);
+near(P.portionTarget('beef', 7), 138.6, 0.01); near(P.portionTarget('thigh', 7), 240, 0.01); near(P.portionTarget('rice', 7), 156.2, 0.01);
 var cal = P.calibrate('beef', 7, 139, 70); near(cal.total, 2016, 0.01); near(cal.portion, 144, 0.01); near(cal.perBox, 5, 0.01); near(cal.yieldFactor, 2016 / 2695, 1e-6);
 near(P.calibrate('beef', 7, 139, -42).portion, 136, 0.01); near(P.portionTarget('beef', 7, cal.yieldFactor), 144, 0.01);
 near(P.portionTarget('beef', 4, cal.yieldFactor), 144, 0.01);
+
+// custom food values: label entry changes totals, bad input falls back, reset restores
+P.setFood({ per100: { thigh: [19.66, 0, 4.12], beef: [18.2, 0, 12.8], rice: 'x' }, raw: { thigh: 290 }, oil: { m1: 1, m4: 1 } });
+var cu = P.dayTotals('train', all, []);
+near(cu.p, 70.07 + 57.014 + 11.7645 + 21 + 1.29 + 2, 0.02); near(cu.f, 49.28 + 11.948 + 1.089 + 1 + 0.39 + 27, 0.02);
+assert.equal(P.batch(7).thigh.raw, 2030); assert.equal(P.batch(7).oilTbsp, 14); assert.ok(/1 tbsp olive oil/.test(P.MEALS.train[0].name));
+assert.equal(P.MEALS.vac, P.MEALS.train);
+P.setFood(null); near(P.dayTotals('train', all, []).kcal, 2107.6, 1); assert.ok(!/olive/.test(P.MEALS.train[0].name)); assert.ok(/olive/.test(P.MEALS.train[3].name));
 console.log('all checks passed');
